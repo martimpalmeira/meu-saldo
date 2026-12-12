@@ -1,0 +1,69 @@
+# Meu Saldo: guia do projeto para o Claude
+
+@AGENTS.md
+
+A especificação completa está em `docs/PROMPT.md` (fonte de verdade). O progresso e as decisões ficam em `PROGRESS.md`.
+
+## Como trabalhar
+
+- **Uma fase por vez** (seção 12 do PROMPT). No início: plano curto. No fim: lint, typecheck, testes, build, commit `feat(fase-N): ...`, `PROGRESS.md` atualizado e resumo.
+- Código, nomes, commits e comentários técnicos em **inglês**. Interface, erros, e-mails e relatórios em **português do Brasil**, tom amigável e sem jargão.
+- Next.js 16.5 tem APIs novas: consulte `node_modules/next/dist/docs/` antes de usar algo do framework. Mesma regra para Better Auth, Tailwind v4, Serwist e Drizzle (documentação da versão instalada).
+- Decisões pequenas: decida e registre em `PROGRESS.md` > Decisões. Decisões difíceis de reverter (modelo de dados, autenticação): pergunte antes.
+- Nada de `any` sem justificativa, testes falhando ou TODO em fluxos de dinheiro, autenticação e autorização.
+
+## Comandos
+
+| Comando                                                     | O que faz                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pnpm dev`                                                  | Servidor de desenvolvimento (http://localhost:3000)                    |
+| `pnpm build` / `pnpm start`                                 | Build e servidor de produção                                           |
+| `pnpm lint` / `pnpm format`                                 | ESLint (zero warnings) / Prettier                                      |
+| `pnpm typecheck`                                            | `next typegen` + `tsc --noEmit`                                        |
+| `pnpm test`                                                 | Vitest (projetos `unit` em node e `dom` em jsdom)                      |
+| `pnpm test:e2e`                                             | Playwright contra `next start` na porta 3100 (rode `pnpm build` antes) |
+| `pnpm db:generate` / `db:migrate` / `db:seed` / `db:studio` | Drizzle Kit e seed                                                     |
+
+## Estrutura
+
+```
+src/
+  app/
+    (marketing)/   landing (/), termos, privacidade
+    (auth)/        login, cadastro, reset, 2FA (Fase 1)
+    (app)/         área logada: inicio, transacoes, contas, cartoes, categorias,
+                   orcamentos, metas, recorrentes, relatorios, notificacoes, configuracoes, mais
+    design/        style guide (só em desenvolvimento)
+    icons/[icon]/  ícones PWA gerados do logo
+    manifest.ts, icon.svg, apple-icon.tsx
+  components/ ui/ (shadcn) brand/ layout/ forms/ shared/ charts/
+  hooks/
+  lib/            env.ts, money.ts, color-contrast.ts, utils.ts
+  server/
+    db/           client.ts, index.ts (singleton server-only), schema/, migrations/, seed.ts
+    data/         acesso a dados SEMPRE escopado por userId
+    actions/ services/ insights/ reports/ auth/
+tests/unit, tests/integration, tests/components, e2e/
+```
+
+Rotas da interface em português (`/inicio`, `/transacoes`...).
+
+## Regras essenciais
+
+- **Dinheiro é inteiro em centavos** (`bigint` no banco). Nunca float. Formatação só na exibição (`formatCents` em `lib/money.ts`). Valores monetários com a utilidade `money` (tabular-nums). Negativos com sinal "−" e ícone, nunca só cor.
+- **Isolamento entre usuários:** toda Server Action/Route Handler valida sessão, valida entrada com Zod e confere que os recursos referenciados pertencem ao usuário. O `userId` vem da sessão, nunca do cliente. Testes de isolamento obrigatórios.
+- IDs não sequenciais (UUID v7). Tabelas de domínio com `userId`, `createdAt`, `updatedAt`; índices compostos começando por `userId`.
+- Transferências não contam como receita/despesa. Relatórios usam `reportDate` (compras no cartão: vencimento da fatura).
+- Parcelamento: centavos restantes na **primeira** parcela. Fatura: compra antes do dia de fechamento entra na fatura do mês; no dia ou depois, na seguinte; dia 31 em mês curto = último dia.
+- Cron idempotente (restrição única em `(recurringRuleId, date)`), protegido por `CRON_SECRET`.
+- Logs sem dados financeiros nem tokens.
+
+## Design
+
+- Tokens em `src/app/globals.css` (`:root, .light` e `.dark`), validados por `tests/unit/design-tokens.test.ts` (WCAG AA). Ao mudar uma cor, rode `pnpm test`.
+- Mapeamento: `primary`, `primary-soft`(+`-foreground`), `highlight` (âmbar da spec "accent"), `positive`, `negative`, `warning`, `background`, `card` (surface), `border`, `foreground`, `muted-foreground`. O `accent` do shadcn é o cinza de hover.
+- Cores de categoria: `--cat-1` a `--cat-12` (`bg-cat-3`, `text-cat-3`); categorias guardam a **chave** (1–12), não o hex, para mudar com o tema.
+- Raio: 8px inputs/botões (`rounded-lg`), 12px cards (`rounded-xl`). Sombras `shadow-soft` e `shadow-lifted`. Fonte Plus Jakarta Sans. Ícones `lucide-react`. Animações 150–250ms com `motion`, respeitando `prefers-reduced-motion`.
+- Botões e inputs com pelo menos 40px de altura. Toda lista vazia usa `<EmptyState>`.
+- Lançamento rápido: `useQuickAdd()` / `<QuickAddButton>`; atalho `N` global (ignorado em campos de texto e diálogos).
+- Cache Components está ativo: dados de sessão/cookies em componentes dentro de `<Suspense>`; não use `Date.now()`/`new Date()` em Server Components fora de contexto dinâmico.
