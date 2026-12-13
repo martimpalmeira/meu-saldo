@@ -22,6 +22,13 @@
       "when": 1797122746884,
       "tag": "0002_accounts_categories_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797124294509,
+      "tag": "0003_transactions",
+      "breakpoints": true
     }
   ]
 }

@@ -2,11 +2,24 @@
 
 import { Plus } from "lucide-react"
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react"
+import { FormAlert } from "@/components/auth/form-alert"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
+import {
+  type TransactionDraft,
+  TransactionForm,
+  type TransactionKind,
+} from "@/components/transactions/transaction-form"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  getTransactionFormDataAction,
+  type TransactionFormData,
+} from "@/server/actions/transactions"
+
+type OpenOptions = { type?: TransactionKind; accountId?: string; edit?: TransactionDraft }
 
 type QuickAddContextValue = {
-  open: () => void
+  open: (options?: OpenOptions) => void
   close: () => void
   isOpen: boolean
 }
@@ -27,18 +40,63 @@ function isTypingTarget(target: EventTarget | null) {
     tag === "INPUT" ||
     tag === "TEXTAREA" ||
     tag === "SELECT" ||
-    target.closest("[role='dialog']") !== null
+    target.closest("[role='dialog'], [role='alertdialog']") !== null
   )
 }
 
+function newDraft(data: TransactionFormData, options: OpenOptions): TransactionDraft {
+  const active = data.accounts.filter((a) => !a.archived)
+  const preferred =
+    active.find((a) => a.id === options.accountId) ??
+    active.find((a) => a.id === data.lastAccountId) ??
+    active[0]
+  const type = options.type ?? "expense"
+  return {
+    type,
+    amountCents: 0n,
+    date: data.today,
+    description: "",
+    notes: "",
+    tags: [],
+    status: "paid",
+    categoryId: null,
+    accountId: preferred?.id ?? null,
+    fromAccountId: preferred?.id ?? null,
+    toAccountId: active.find((a) => a.id !== preferred?.id)?.id ?? null,
+  }
+}
+
 /**
- * Global "new transaction" entry point: the mobile "+" button, the desktop button and the
- * `N` keyboard shortcut all open the same form. The real form arrives in Fase 3.
+ * Global "new transaction" entry point (spec 2): the mobile "+" button, the desktop button and
+ * the `N` shortcut open the same form, focused on the amount. Also used to edit a transaction.
+ * The form's data (accounts, categories, previous descriptions) loads when it opens.
  */
 export function QuickAddProvider({ children }: { children: React.ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const open = useCallback(() => setIsOpen(true), [])
-  const close = useCallback(() => setIsOpen(false), [])
+  const [options, setOptions] = useState<OpenOptions | null>(null)
+  const [data, setData] = useState<TransactionFormData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [session, setSession] = useState(0)
+
+  const open = useCallback((opts: OpenOptions = {}) => {
+    setOptions(opts)
+    setError(null)
+    setSession((s) => s + 1)
+  }, [])
+  const close = useCallback(() => setOptions(null), [])
+  const isOpen = options !== null
+
+  useEffect(() => {
+    if (session === 0) return
+    let cancelled = false
+    getTransactionFormDataAction().then((result) => {
+      if (cancelled) return
+      if (result.ok) setData(result.data)
+      else setError(result.error)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [session])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -46,34 +104,44 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       if (isTypingTarget(event.target)) return
       event.preventDefault()
-      setIsOpen(true)
+      open()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [open])
 
   const value = useMemo(() => ({ open, close, isOpen }), [open, close, isOpen])
+  const editing = Boolean(options?.edit)
 
   return (
     <QuickAddContext value={value}>
       {children}
       <ResponsiveDialog
         open={isOpen}
-        onOpenChange={setIsOpen}
-        title="Novo lançamento"
-        description="Registre uma despesa, receita ou transferência."
+        onOpenChange={(next) => (next ? null : close())}
+        title={editing ? "Editar lançamento" : "Novo lançamento"}
+        description={editing ? undefined : "Registre uma despesa, receita ou transferência."}
       >
-        <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground">
-            <Plus className="size-6" aria-hidden />
-          </span>
-          <p className="max-w-xs text-sm text-muted-foreground">
-            Em breve você vai registrar seus gastos por aqui, em poucos toques.
-          </p>
-          <Button variant="outline" onClick={close}>
-            Fechar
-          </Button>
-        </div>
+        {error ? (
+          <FormAlert>{error}</FormAlert>
+        ) : data && options ? (
+          <TransactionForm
+            key={session}
+            data={data}
+            initial={options.edit ?? newDraft(data, options)}
+            onDone={close}
+          />
+        ) : (
+          <div className="space-y-4" aria-busy="true" aria-label="Carregando">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton key={i} className="h-18" />
+              ))}
+            </div>
+          </div>
+        )}
       </ResponsiveDialog>
     </QuickAddContext>
   )
@@ -82,11 +150,13 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
 /** Button that opens the quick-add form. */
 export function QuickAddButton({
   children = "Novo lançamento",
+  kind,
+  accountId,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: React.ComponentProps<typeof Button> & { kind?: TransactionKind; accountId?: string }) {
   const { open } = useQuickAdd()
   return (
-    <Button onClick={open} {...props}>
+    <Button onClick={() => open({ type: kind, accountId })} {...props}>
       <Plus aria-hidden data-icon="inline-start" />
       {children}
     </Button>

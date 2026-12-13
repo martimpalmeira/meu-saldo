@@ -48,7 +48,7 @@ export function BottomNav() {
         <div className="flex flex-1 justify-center">
           <button
             type="button"
-            onClick={open}
+            onClick={() => open()}
             aria-label="Novo lançamento"
             className="-mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lifted ring-4 ring-background transition-transform active:scale-95"
           >

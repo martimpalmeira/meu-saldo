@@ -70,8 +70,10 @@ export async function mergeCategoriesAction(input: unknown) {
 }
 
 export async function deleteCategoryAction(input: unknown) {
-  const result = await runAction(z.object({ id: idSchema }), input, (userId, { id }) =>
-    deleteCategory(userId, id),
+  const result = await runAction(
+    z.object({ id: idSchema, moveToId: idSchema.nullish() }),
+    input,
+    (userId, { id, moveToId }) => deleteCategory(userId, id, moveToId ?? null),
   )
   if (result.ok) refresh()
   return result

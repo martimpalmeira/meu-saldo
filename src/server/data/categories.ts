@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 import type { categorySchema } from "@/lib/validators/finance"
 import { db } from "@/server/db"
-import { category } from "@/server/db/schema"
+import { category, transaction } from "@/server/db/schema"
 import type { CategoryKind } from "@/server/db/schema/finance"
 import { NotFoundError, UserFacingError } from "@/server/errors"
 
@@ -214,16 +214,15 @@ export async function setCategoryArchived(userId: string, id: string, archived: 
 }
 
 /**
- * Moves everything that points to `fromIds` over to `toId`, inside the merge/delete transaction.
- * Today only categories exist; transactions (Fase 3) and budgets (Fase 6) extend this function.
+ * Moves everything that points to `fromIds` over to `toId`, inside the merge/delete transaction:
+ * transactions, including deleted-but-restorable ones. Budgets (Fase 6) extend this function.
  */
-async function reassignCategoryReferences(
-  _tx: Tx,
-  _userId: string,
-  _fromIds: string[],
-  _toId: string,
-) {
-  return
+async function reassignCategoryReferences(tx: Tx, userId: string, fromIds: string[], toId: string) {
+  if (fromIds.length === 0) return
+  await tx
+    .update(transaction)
+    .set({ categoryId: toId })
+    .where(and(eq(transaction.userId, userId), inArray(transaction.categoryId, fromIds)))
 }
 
 /**
@@ -293,13 +292,54 @@ export async function mergeCategories(userId: string, sourceId: string, targetId
   })
 }
 
-/** Deletes a category and its subcategories (no transactions exist before Fase 3). */
-export async function deleteCategory(userId: string, id: string) {
-  const deleted = await db
-    .delete(category)
-    .where(and(eq(category.userId, userId), eq(category.id, id)))
-    .returning({ id: category.id })
-  if (deleted.length === 0) throw new NotFoundError("Não encontramos essa categoria.")
+/**
+ * Deletes a category and its subcategories (spec 6.7). If any of them has transactions, the
+ * user must choose `moveToId`, a category of the same kind outside the deleted ones, and the
+ * transactions move there. Without live transactions, restorable deleted ones are purged.
+ */
+export async function deleteCategory(userId: string, id: string, moveToId: string | null = null) {
+  await db.transaction(async (tx) => {
+    const current = await requireCategory(userId, id, tx)
+    const children = await tx
+      .select({ id: category.id })
+      .from(category)
+      .where(and(eq(category.userId, userId), eq(category.parentId, id)))
+    const ids = [id, ...children.map((c) => c.id)]
+
+    if (moveToId) {
+      if (ids.includes(moveToId)) {
+        throw new UserFacingError("Escolha uma categoria que não vai ser excluída.")
+      }
+      const target = await requireCategory(userId, moveToId, tx)
+      if (target.kind !== current.kind) {
+        throw new UserFacingError("Escolha uma categoria do mesmo tipo (despesa ou receita).")
+      }
+      if (target.archivedAt) throw new UserFacingError("Escolha uma categoria ativa.")
+      await reassignCategoryReferences(tx, userId, ids, moveToId)
+    } else {
+      const [used] = await tx
+        .select({ id: transaction.id })
+        .from(transaction)
+        .where(
+          and(
+            eq(transaction.userId, userId),
+            inArray(transaction.categoryId, ids),
+            isNull(transaction.deletedAt),
+          ),
+        )
+        .limit(1)
+      if (used) {
+        throw new UserFacingError(
+          "Essa categoria tem lançamentos. Escolha para qual categoria eles vão.",
+        )
+      }
+      await tx
+        .delete(transaction)
+        .where(and(eq(transaction.userId, userId), inArray(transaction.categoryId, ids)))
+    }
+
+    await tx.delete(category).where(and(eq(category.userId, userId), eq(category.id, id)))
+  })
 }
 
 /** Archives every active category whose id is in `ids` (onboarding step "review categories"). */

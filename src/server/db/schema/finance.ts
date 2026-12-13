@@ -4,6 +4,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -138,5 +139,85 @@ export const category = pgTable(
       sql`${t.kind} = 'expense' OR ${t.budgetGroup} IS NULL`,
     ),
     colorCheck("category_color", t.color),
+  ],
+)
+
+export const TRANSACTION_TYPES = ["expense", "income", "transfer"] as const
+export type TransactionType = (typeof TRANSACTION_TYPES)[number]
+export const transactionType = pgEnum("transaction_type", TRANSACTION_TYPES)
+
+export const TRANSACTION_STATUSES = ["paid", "pending"] as const
+export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number]
+export const transactionStatus = pgEnum("transaction_status", TRANSACTION_STATUSES)
+
+/** Money in (+) or out (−) of the account/card of the row. Fixed for expenses and incomes. */
+export const FLOW_DIRECTIONS = ["in", "out"] as const
+export type FlowDirection = (typeof FLOW_DIRECTIONS)[number]
+export const flowDirection = pgEnum("flow_direction", FLOW_DIRECTIONS)
+
+/**
+ * Transactions (spec 5). A transfer is two rows (one "out", one "in") sharing transferGroupId.
+ * amountCents is always positive; direction gives the sign. Rows are soft-deleted (deletedAt) so
+ * "Desfazer" can restore them; the data layer ignores deleted rows and purges old ones.
+ * Card purchases, installments and recurring rules add their columns in Fases 4 and 5.
+ */
+export const transaction = pgTable(
+  "transaction",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: transactionType().notNull(),
+    direction: flowDirection().notNull(),
+    amountCents: bigint({ mode: "bigint" }).notNull(),
+    /** Calendar date of the transaction (no time, no time zone). */
+    date: date({ mode: "string" }).notNull(),
+    /** Date used by reports (spec 6.3): equals date for accounts; invoice due date for cards. */
+    reportDate: date({ mode: "string" }).notNull(),
+    description: text().notNull().default(""),
+    notes: text(),
+    categoryId: uuid(),
+    accountId: uuid(),
+    creditCardId: uuid(),
+    status: transactionStatus().notNull().default("paid"),
+    transferGroupId: uuid(),
+    tags: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    deletedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("transaction_user_id_id").on(t.userId, t.id),
+    index("transaction_user_date_idx").on(t.userId, t.date.desc(), t.id.desc()),
+    index("transaction_user_report_date_idx").on(t.userId, t.reportDate),
+    index("transaction_user_category_idx").on(t.userId, t.categoryId),
+    index("transaction_user_account_idx").on(t.userId, t.accountId),
+    index("transaction_user_transfer_idx").on(t.userId, t.transferGroupId),
+    foreignKey({
+      name: "transaction_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [category.userId, category.id],
+    }),
+    foreignKey({
+      name: "transaction_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [financialAccount.userId, financialAccount.id],
+    }),
+    foreignKey({
+      name: "transaction_credit_card_fk",
+      columns: [t.userId, t.creditCardId],
+      foreignColumns: [creditCard.userId, creditCard.id],
+    }),
+    check("transaction_amount_positive", sql`${t.amountCents} > 0`),
+    check("transaction_one_source", sql`num_nonnulls(${t.accountId}, ${t.creditCardId}) = 1`),
+    check("transaction_category_rule", sql`(${t.type} = 'transfer') = (${t.categoryId} IS NULL)`),
+    check(
+      "transaction_direction_rule",
+      sql`(${t.type} = 'expense' AND ${t.direction} = 'out') OR (${t.type} = 'income' AND ${t.direction} = 'in') OR (${t.type} = 'transfer' AND ${t.transferGroupId} IS NOT NULL)`,
+    ),
   ],
 )

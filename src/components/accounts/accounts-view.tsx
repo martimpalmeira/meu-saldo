@@ -5,12 +5,15 @@ import {
   ArchiveRestore,
   EllipsisVertical,
   Landmark,
+  ListOrdered,
   Pencil,
   Plus,
   Trash2,
 } from "lucide-react"
+import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
+import { QuickAddButton } from "@/components/forms/quick-add"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EmptyState } from "@/components/shared/empty-state"
 import { IconChip } from "@/components/shared/icon-chip"
@@ -38,6 +41,8 @@ import {
 import type { AccountRow } from "@/server/data/accounts"
 import { AccountForm } from "./account-form"
 
+export type Balance = { current: bigint; projected: bigint }
+
 type Dialog = { kind: "create" } | { kind: "edit"; account: AccountRow } | null
 
 function Money({ cents, className }: { cents: bigint; className?: string }) {
@@ -50,14 +55,17 @@ function Money({ cents, className }: { cents: bigint; className?: string }) {
 
 function AccountCard({
   account,
+  balance,
   onEdit,
   onDelete,
 }: {
   account: AccountRow
+  balance: Balance
   onEdit: () => void
   onDelete: () => void
 }) {
   const archived = !!account.archivedAt
+  const statementHref = `/transacoes?conta=${account.id}&periodo=tudo`
   return (
     <Card className={cn("flex-row items-center gap-3 px-4 py-4", archived && "opacity-75")}>
       <IconChip icon={account.icon} color={account.color} />
@@ -74,7 +82,12 @@ function AccountCard({
       </div>
       <div className="text-right">
         <span className="sr-only">Saldo atual: </span>
-        <Money cents={account.initialBalanceCents} className="text-base" />
+        <Money cents={balance.current} className="text-base" />
+        {balance.projected !== balance.current ? (
+          <p className="text-xs text-muted-foreground">
+            Previsto: <Money cents={balance.projected} className="font-medium" />
+          </p>
+        ) : null}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -83,6 +96,12 @@ function AccountCard({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild>
+            <Link href={statementHref as never}>
+              <ListOrdered aria-hidden />
+              Ver lançamentos
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={onEdit}>
             <Pencil aria-hidden />
             Editar
@@ -113,12 +132,16 @@ function AccountCard({
   )
 }
 
+const ZERO: Balance = { current: 0n, projected: 0n }
+
 export function AccountsView({
   accounts,
-  totalCents,
+  balances,
+  totals,
 }: {
   accounts: AccountRow[]
-  totalCents: bigint
+  balances: Record<string, Balance>
+  totals: Balance
 }) {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [deleting, setDeleting] = useState<AccountRow | null>(null)
@@ -143,18 +166,29 @@ export function AccountsView({
         />
       ) : (
         <>
-          <Card className="flex-row items-center justify-between gap-3 px-4 py-4">
+          <Card className="flex-row flex-wrap items-center justify-between gap-3 px-4 py-4">
             <div>
               <p className="text-sm text-muted-foreground">Saldo total</p>
-              <Money cents={totalCents} className="text-2xl" />
+              <Money cents={totals.current} className="text-2xl" />
+              <p className="text-sm text-muted-foreground">
+                Previsto no fim do mês: <Money cents={totals.projected} className="font-medium" />
+              </p>
             </div>
-            {newButton}
+            <div className="flex flex-wrap gap-2">
+              {active.length >= 2 ? (
+                <QuickAddButton kind="transfer" variant="outline">
+                  Transferir
+                </QuickAddButton>
+              ) : null}
+              {newButton}
+            </div>
           </Card>
           <section aria-label="Contas ativas" className="grid gap-3 md:grid-cols-2">
             {active.map((account) => (
               <AccountCard
                 key={account.id}
                 account={account}
+                balance={balances[account.id] ?? ZERO}
                 onEdit={() => setDialog({ kind: "edit", account })}
                 onDelete={() => setDeleting(account)}
               />
@@ -173,6 +207,7 @@ export function AccountsView({
               <AccountCard
                 key={account.id}
                 account={account}
+                balance={balances[account.id] ?? ZERO}
                 onEdit={() => setDialog({ kind: "edit", account })}
                 onDelete={() => setDeleting(account)}
               />

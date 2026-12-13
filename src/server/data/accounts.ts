@@ -1,11 +1,12 @@
 import "server-only"
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { type z } from "zod"
 import { type accountSchema } from "@/lib/validators/finance"
 import { db } from "@/server/db"
-import { creditCard, financialAccount } from "@/server/db/schema"
-import { NotFoundError } from "@/server/errors"
+import { creditCard, financialAccount, transaction } from "@/server/db/schema"
+import { NotFoundError, UserFacingError } from "@/server/errors"
+import { getBalanceTotals } from "./transactions"
 
 /*
  * Every function takes the userId from the authenticated session and filters by it.
@@ -68,11 +69,47 @@ export async function setAccountArchived(userId: string, id: string, archived: b
 }
 
 /**
- * Deletes an account. Cards that used it as the default payment account lose that default.
- * (From Fase 3 on, accounts with transactions can only be archived.)
+ * Deletes an account that has no transactions (spec 7.5: otherwise archive it, which keeps the
+ * history). Deleted-but-restorable transactions of the account are purged with it, and cards
+ * that used it as the default payment account lose that default.
  */
 export async function deleteAccount(userId: string, id: string) {
   await db.transaction(async (tx) => {
+    const [used] = await tx
+      .select({ id: transaction.id })
+      .from(transaction)
+      .where(
+        and(
+          eq(transaction.userId, userId),
+          eq(transaction.accountId, id),
+          isNull(transaction.deletedAt),
+        ),
+      )
+      .limit(1)
+    if (used) {
+      throw new UserFacingError(
+        "Essa conta tem lançamentos. Para tirá-la da lista sem perder o histórico, use Arquivar.",
+      )
+    }
+    const groups = tx
+      .select({ id: transaction.transferGroupId })
+      .from(transaction)
+      .where(
+        and(
+          eq(transaction.userId, userId),
+          eq(transaction.accountId, id),
+          isNotNull(transaction.transferGroupId),
+        ),
+      )
+    await tx
+      .delete(transaction)
+      .where(
+        and(
+          eq(transaction.userId, userId),
+          isNotNull(transaction.deletedAt),
+          or(eq(transaction.accountId, id), inArray(transaction.transferGroupId, groups)),
+        ),
+      )
     await tx
       .update(creditCard)
       .set({ defaultPaymentAccountId: null })
@@ -85,22 +122,8 @@ export async function deleteAccount(userId: string, id: string) {
   })
 }
 
-/**
- * Current balance per active account. Until transactions exist (Fase 3) it equals the
- * initial balance; the aggregation stays in SQL.
- */
+/** Current total of the active accounts marked "somar no saldo total" (spec 6.2). */
 export async function getTotalBalance(userId: string): Promise<bigint> {
-  const [row] = await db
-    .select({
-      total: sql<string>`COALESCE(SUM(${financialAccount.initialBalanceCents}), 0)`,
-    })
-    .from(financialAccount)
-    .where(
-      and(
-        eq(financialAccount.userId, userId),
-        eq(financialAccount.includeInTotal, true),
-        isNull(financialAccount.archivedAt),
-      ),
-    )
-  return BigInt(row?.total ?? "0")
+  const { current } = await getBalanceTotals(userId, "2199-12-31")
+  return current
 }

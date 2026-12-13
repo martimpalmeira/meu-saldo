@@ -105,3 +105,46 @@ export function fiftyThirtyTwenty(incomeCents: bigint) {
   const [essentials, lifestyle, savings] = splitByWeights(incomeCents, [50, 30, 20])
   return { essentials: essentials!, lifestyle: lifestyle!, savings: savings! }
 }
+
+/**
+ * Parses an amount typed the Brazilian way ("1.234,56", "R$ 12", "12,5") into cents.
+ * Dots are thousands separators and the comma is the decimal separator. Returns null when the
+ * text is not an amount. Never uses floating point.
+ */
+export function parseBRL(text: string): bigint | null {
+  const cleaned = text.replace(/R\$/gi, "").replace(/[\s ]/g, "")
+  const m = /^([-−])?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(cleaned)
+  if (!m) return null
+  const reais = BigInt(m[2]!.replace(/\./g, ""))
+  const centavos = BigInt((m[3] ?? "0").padEnd(2, "0"))
+  const value = reais * 100n + centavos
+  if (value > MAX_CENTS) return null
+  return m[1] ? -value : value
+}
+
+/** Sums cents exactly. */
+export function sumCents(values: Iterable<bigint>): bigint {
+  let total = 0n
+  for (const v of values) total += v
+  return total
+}
+
+/**
+ * Splits a purchase into equal installments; leftover cents go to the FIRST one (spec 6.3).
+ * R$ 100,00 in 3x -> 33,34 + 33,33 + 33,33.
+ */
+export function splitInstallments(totalCents: bigint, count: number): bigint[] {
+  if (!Number.isInteger(count) || count < 1 || count > 120) {
+    throw new RangeError("Installments must be an integer between 1 and 120")
+  }
+  if (totalCents < BigInt(count)) throw new RangeError("Each installment needs at least 1 cent")
+  return splitByWeights(
+    totalCents,
+    Array.from({ length: count }, () => 1),
+  )
+}
+
+/** Signed value of a money movement: "in" adds, "out" subtracts. */
+export function signedCents(direction: "in" | "out", amountCents: bigint): bigint {
+  return direction === "in" ? amountCents : -amountCents
+}

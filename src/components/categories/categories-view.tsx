@@ -232,12 +232,20 @@ function toFormValues(c: CategoryRow): CategoryFormValues {
   }
 }
 
-export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
+export function CategoriesView({
+  categories,
+  usage,
+}: {
+  categories: CategoryRow[]
+  /** Live transactions per category id. */
+  usage: Record<string, number>
+}) {
   const [kind, setKind] = useState<Kind>("expense")
   const [formDialog, setFormDialog] = useState<FormDialog>(null)
   const [merging, setMerging] = useState<CategoryRow | null>(null)
   const [mergeTarget, setMergeTarget] = useState<string>("")
   const [deleting, setDeleting] = useState<CategoryRow | null>(null)
+  const [moveTo, setMoveTo] = useState("")
   const trees = useMemo(
     () => ({ expense: buildTree(categories, "expense"), income: buildTree(categories, "income") }),
     [categories],
@@ -265,9 +273,14 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
       )
     : []
 
-  const deletingChildren = deleting
-    ? categories.filter((c) => c.parentId === deleting.id).length
-    : 0
+  const deletingChildren = deleting ? categories.filter((c) => c.parentId === deleting.id) : []
+  const deletingIds = deleting ? [deleting.id, ...deletingChildren.map((c) => c.id)] : []
+  const deletingUsage = deletingIds.reduce((sum, id) => sum + (usage[id] ?? 0), 0)
+  const moveOptions = deleting
+    ? categories.filter(
+        (c) => c.kind === deleting.kind && !c.archivedAt && !deletingIds.includes(c.id),
+      )
+    : []
 
   return (
     <>
@@ -313,7 +326,10 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
                             setMergeTarget("")
                             setMerging(root)
                           }}
-                          onDelete={() => setDeleting(root)}
+                          onDelete={() => {
+                            setMoveTo("")
+                            setDeleting(root)
+                          }}
                         />
                         {root.children.length > 0 ? (
                           <div className="pb-2">
@@ -329,7 +345,10 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
                                   setMergeTarget("")
                                   setMerging(child)
                                 }}
-                                onDelete={() => setDeleting(child)}
+                                onDelete={() => {
+                                  setMoveTo("")
+                                  setDeleting(child)
+                                }}
                               />
                             ))}
                           </div>
@@ -473,18 +492,44 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
         onOpenChange={(open) => (open ? null : setDeleting(null))}
         title={`Excluir “${deleting?.name ?? ""}”?`}
         description={
-          deletingChildren > 0
-            ? `As ${deletingChildren} subcategorias dela também serão excluídas. Se quiser guardar, use Arquivar ou Mesclar.`
+          deletingChildren.length > 0
+            ? `As ${deletingChildren.length} subcategorias dela também serão excluídas. Se quiser guardar, use Arquivar ou Mesclar.`
             : "A categoria será apagada de vez. Se quiser guardar, use Arquivar."
         }
         confirmLabel="Excluir"
         onConfirm={async () => {
           if (!deleting) return
-          const result = await deleteCategoryAction({ id: deleting.id })
+          if (deletingUsage > 0 && !moveTo) return "Escolha para onde levar os lançamentos."
+          const result = await deleteCategoryAction({
+            id: deleting.id,
+            moveToId: deletingUsage > 0 ? moveTo : null,
+          })
           if (!result.ok) return result.error
           toast.success("Categoria excluída.")
         }}
-      />
+      >
+        {deletingUsage > 0 ? (
+          <Field>
+            <FieldLabel htmlFor="delete-move-to">
+              {deletingUsage === 1
+                ? "O lançamento dela vai para"
+                : `Os ${deletingUsage} lançamentos dela vão para`}
+            </FieldLabel>
+            <Select value={moveTo} onValueChange={setMoveTo}>
+              <SelectTrigger id="delete-move-to" className="w-full">
+                <SelectValue placeholder="Escolha uma categoria" />
+              </SelectTrigger>
+              <SelectContent>
+                {moveOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.parentId ? `${byId.get(c.parentId)?.name ?? ""} › ${c.name}` : c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        ) : null}
+      </ConfirmDialog>
     </>
   )
 }
