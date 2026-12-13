@@ -15,6 +15,7 @@ export const AUDIT_EVENTS = [
   "session_revoked",
   "other_sessions_revoked",
   "email_verified",
+  "email_change_requested",
   "data_exported",
   "account_deleted",
 ] as const

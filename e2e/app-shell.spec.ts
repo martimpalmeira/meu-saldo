@@ -35,7 +35,7 @@ test.describe("app shell", () => {
 
   test("theme preference persists without flash", async ({ page }) => {
     await signUpVerified(page, "theme")
-    await page.goto("/configuracoes")
+    await page.goto("/configuracoes/preferencias")
     await page.getByRole("button", { name: "Escuro" }).click()
     await expect(page.locator("html")).toHaveClass(/dark/)
     await page.reload()

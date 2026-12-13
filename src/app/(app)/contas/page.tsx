@@ -1,24 +1,24 @@
-import { Landmark } from "lucide-react"
 import type { Metadata } from "next"
-import { ComingSoon } from "@/components/shared/coming-soon"
-import { EmptyState } from "@/components/shared/empty-state"
+import { AccountsView } from "@/components/accounts/accounts-view"
 import { PageHeader } from "@/components/shared/page-header"
+import { requireSession } from "@/server/auth/session"
+import { getTotalBalance, listAccounts } from "@/server/data/accounts"
 
 export const metadata: Metadata = { title: "Contas" }
 
-export default function Page() {
+export default async function ContasPage() {
+  const { user } = await requireSession()
+  const [accounts, totalCents] = await Promise.all([
+    listAccounts(user.id, { includeArchived: true }),
+    getTotalBalance(user.id),
+  ])
   return (
     <div className="space-y-6">
       <PageHeader
         title="Contas"
         description="Seus bancos, carteira e investimentos em um só lugar."
-        actions={<ComingSoon phase="Fase 2" />}
       />
-      <EmptyState
-        icon={Landmark}
-        title="Você ainda não tem contas"
-        description="Cadastre a conta do seu banco ou a sua carteira para acompanhar o saldo."
-      />
+      <AccountsView accounts={accounts} totalCents={totalCents} />
     </div>
   )
 }

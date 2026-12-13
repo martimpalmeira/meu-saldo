@@ -1,6 +1,6 @@
 /**
  * Money helpers. Amounts are ALWAYS integer cents (bigint in the database, number|bigint in JS).
- * Formatting happens only at display time. Parsing, sums and installment splits arrive in Fase 3.
+ * Formatting happens only at display time; parsing is digit-based (currency mask), never float.
  */
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -21,4 +21,87 @@ export function formatCents(cents: number | bigint): string {
     `,${centavos.toString().padStart(2, "0")}`,
   )
   return negative ? `\u2212${formatted}` : formatted
+}
+
+/** Largest amount accepted anywhere in the app: R$ 100 bilhões, in cents. */
+export const MAX_CENTS = 10_000_000_000_000n
+
+/**
+ * Currency mask (spec 2): every typed digit shifts left, so "1234" means R$ 12,34.
+ * Non-digits are ignored; the result is capped at MAX_CENTS.
+ */
+export function centsFromDigits(input: string): bigint {
+  const digits = input
+    .replace(/\D/g, "")
+    .replace(/^0+(?=\d)/, "")
+    .slice(0, 15)
+  if (!digits) return 0n
+  const value = BigInt(digits)
+  return value > MAX_CENTS ? MAX_CENTS : value
+}
+
+/**
+ * Applies an edit of the masked text to the amount, wherever the caret was (spec 2): digits
+ * typed anywhere are appended on the right, deleting removes digits from the right, and
+ * replacing the whole text (select all + type or paste) starts over.
+ */
+export function applyMaskedEdit(
+  previousText: string,
+  nextText: string,
+  previousCents: bigint,
+): bigint {
+  let start = 0
+  while (
+    start < previousText.length &&
+    start < nextText.length &&
+    previousText[start] === nextText[start]
+  ) {
+    start += 1
+  }
+  let endPrev = previousText.length
+  let endNext = nextText.length
+  while (
+    endPrev > start &&
+    endNext > start &&
+    previousText[endPrev - 1] === nextText[endNext - 1]
+  ) {
+    endPrev -= 1
+    endNext -= 1
+  }
+  const removed = previousText.slice(start, endPrev).replace(/\D/g, "")
+  const inserted = nextText.slice(start, endNext).replace(/\D/g, "")
+  const previousDigits = previousText.replace(/\D/g, "")
+  if (removed.length > 0 && removed.length === previousDigits.length)
+    return centsFromDigits(inserted)
+  const abs = previousCents < 0n ? -previousCents : previousCents
+  const kept = abs.toString().slice(0, Math.max(0, abs.toString().length - removed.length))
+  return centsFromDigits(kept + inserted)
+}
+
+/** Formats cents for an input field (no minus sign; the sign is chosen separately). */
+export function formatCentsInput(cents: bigint): string {
+  return formatCents(cents < 0n ? -cents : cents)
+}
+
+/**
+ * Splits an amount by integer weights; leftover cents go to the FIRST part (same rule as
+ * installments, spec 6.3). Example: 100 by [1,1,1] -> [34, 33, 33].
+ */
+export function splitByWeights(totalCents: bigint, weights: readonly number[]): bigint[] {
+  if (weights.length === 0) return []
+  if (weights.some((w) => !Number.isInteger(w) || w < 0)) {
+    throw new RangeError("Weights must be non-negative integers")
+  }
+  const sum = BigInt(weights.reduce((a, b) => a + b, 0))
+  if (sum === 0n) throw new RangeError("Weights must not all be zero")
+  const parts = weights.map((w) => (totalCents * BigInt(w)) / sum)
+  const remainder = totalCents - parts.reduce((a, b) => a + b, 0n)
+  parts[0] = parts[0]! + remainder
+  return parts
+}
+
+/** 50/30/20 rule (spec 7.2): essentials, lifestyle, savings. */
+export function fiftyThirtyTwenty(incomeCents: bigint) {
+  const [essentials, lifestyle, savings] = splitByWeights(incomeCents, [50, 30, 20])
+  return { essentials: essentials!, lifestyle: lifestyle!, savings: savings! }
 }

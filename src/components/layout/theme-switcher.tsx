@@ -1,7 +1,7 @@
 "use client"
 
-import { useTheme } from "next-themes"
 import { useSyncExternalStore } from "react"
+import { usePersistedTheme } from "@/hooks/use-persisted-theme"
 import { cn } from "@/lib/utils"
 import { THEME_OPTIONS } from "./theme-menu"
 
@@ -9,7 +9,7 @@ const subscribe = () => () => {}
 
 /** Segmented control for the theme (Claro / Escuro / Sistema). */
 export function ThemeSwitcher({ className }: { className?: string }) {
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme } = usePersistedTheme()
   // The stored theme is only known on the client; avoid a hydration mismatch.
   const mounted = useSyncExternalStore(
     subscribe,

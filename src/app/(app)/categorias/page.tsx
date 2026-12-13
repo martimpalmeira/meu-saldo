@@ -1,24 +1,21 @@
-import { Tags } from "lucide-react"
 import type { Metadata } from "next"
-import { ComingSoon } from "@/components/shared/coming-soon"
-import { EmptyState } from "@/components/shared/empty-state"
+import { CategoriesView } from "@/components/categories/categories-view"
 import { PageHeader } from "@/components/shared/page-header"
+import { requireSession } from "@/server/auth/session"
+import { listCategories } from "@/server/data/categories"
 
 export const metadata: Metadata = { title: "Categorias" }
 
-export default function Page() {
+export default async function CategoriasPage() {
+  const { user } = await requireSession()
+  const categories = await listCategories(user.id, { includeArchived: true })
   return (
     <div className="space-y-6">
       <PageHeader
         title="Categorias"
-        description="Organize seus gastos e receitas do seu jeito."
-        actions={<ComingSoon phase="Fase 2" />}
+        description="Organize seus gastos e receitas do seu jeito: renomeie, mude cores, crie subcategorias."
       />
-      <EmptyState
-        icon={Tags}
-        title="Suas categorias aparecem aqui"
-        description="Ao criar sua conta, já deixamos categorias prontas. Você pode renomear, mudar cores e criar novas."
-      />
+      <CategoriesView categories={categories} />
     </div>
   )
 }

@@ -5,14 +5,19 @@ import { ComingSoon } from "@/components/shared/coming-soon"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatCard } from "@/components/shared/stat-card"
+import { requireSession } from "@/server/auth/session"
+import { getTotalBalance } from "@/server/data/accounts"
 
 export const metadata: Metadata = { title: "Início" }
 
-export default function InicioPage() {
+export default async function InicioPage() {
+  const { user } = await requireSession()
+  const totalCents = await getTotalBalance(user.id)
+  const firstName = user.name.trim().split(/\s+/)[0] ?? ""
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Olá!"
+        title={firstName ? `Olá, ${firstName}!` : "Olá!"}
         description="Este é o resumo do seu mês."
         actions={<ComingSoon phase="Fase 7" />}
       />
@@ -22,7 +27,7 @@ export default function InicioPage() {
       >
         <StatCard
           label="Saldo total"
-          cents={0}
+          cents={totalCents}
           icon={Wallet}
           className="col-span-2 lg:col-span-1"
         />

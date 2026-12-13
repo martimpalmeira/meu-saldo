@@ -33,8 +33,11 @@ export async function waitForMail(to: string, template: string): Promise<Mail> {
   return found!
 }
 
-/** Creates a confirmed account through the real API + e-mail link; the page ends signed in. */
-export async function signUpVerified(page: Page, tag = "user") {
+/**
+ * Creates a confirmed account through the real API + e-mail link; the page ends signed in.
+ * By default the onboarding is skipped, so the page can go straight to the app.
+ */
+export async function signUpVerified(page: Page, tag = "user", { onboarding = false } = {}) {
   const email = uniqueEmail(tag)
   const res = await page.request.post("/api/auth/sign-up/email", {
     data: {
@@ -48,5 +51,13 @@ export async function signUpVerified(page: Page, tag = "user") {
   const mail = await waitForMail(email, "verifyEmail")
   await page.goto(mail.action!.url)
   await expect(page.getByRole("heading", { name: "E-mail confirmado!" })).toBeVisible()
+  if (!onboarding) await skipOnboarding(page)
   return email
+}
+
+/** Opens the onboarding and leaves it with "Pular configuração" (marks it as done). */
+export async function skipOnboarding(page: Page) {
+  await page.goto("/onboarding")
+  await page.getByRole("button", { name: "Pular configuração" }).click()
+  await expect(page).toHaveURL(/\/inicio$/)
 }

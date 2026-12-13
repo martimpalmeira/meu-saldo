@@ -68,6 +68,14 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Lançamento rápido: `useQuickAdd()` / `<QuickAddButton>`; atalho `N` global (ignorado em campos de texto e diálogos).
 - Cache Components/PPR estão **desligados** (CSP com nonce exige renderização por requisição). Todas as páginas são dinâmicas.
 
+## Dados do usuário (Fase 2 em diante)
+
+- Server Actions de domínio usam `runAction(schema, input, (userId, values) => ...)` (`server/actions/_context.ts`): sessão → rate limit `mutation` → Zod → função de `server/data/*` que recebe o `userId`. Regras de negócio lançam `UserFacingError`/`NotFoundError` (`server/errors.ts`) com a mensagem em pt-BR.
+- Tabelas de domínio têm `unique(userId, id)` e FKs compostas `(user_id, x_id) → (user_id, id)`: o banco recusa vínculo entre usuários. Testes de isolamento em `tests/integration/finance-isolation.test.ts`.
+- Catálogos em `lib/catalog/`: ícones (`ICONS`, chave estável guardada no banco), cores 1–12, categorias padrão (spec 6.7), rótulos de tipos de conta e grupos de orçamento.
+- Novo usuário: `ensureUserDefaults` (hook de criação do Better Auth) cria preferências e categorias. A área logada redireciona para `/onboarding` enquanto `onboardingCompletedAt` for nulo; no E2E use `signUpVerified(page)` (pula o onboarding) ou `{ onboarding: true }`.
+- Campos de dinheiro: `<MoneyInput value={bigint} onValueChange>` (+ `allowNegative`). Formulários em diálogo: `<ResponsiveDialog>`; confirmações destrutivas: `<ConfirmDialog>`.
+
 ## Autenticação
 
 - Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.

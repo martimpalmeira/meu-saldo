@@ -3,3 +3,5 @@
  */
 export * from "./audit"
 export * from "./auth"
+export * from "./finance"
+export * from "./preferences"

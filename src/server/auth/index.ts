@@ -14,6 +14,7 @@ import { appUrl, sendEmail } from "@/server/email/send"
 import { consumeRateLimit } from "@/server/security/rate-limit"
 import { getApproxLocation } from "@/server/security/request-info"
 import { recordAuditEvent } from "@/server/services/audit"
+import { ensureUserDefaults } from "@/server/services/user-defaults"
 import { auditPlugin } from "./audit-plugin"
 import { AUTH_RATE_LIMITS, PASSWORD_MAX, PASSWORD_MIN } from "./config"
 
@@ -88,8 +89,15 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
+      // An already verified user receiving this is in the 2nd step of an e-mail change.
       runInBackground(
-        sendEmail({ to: user.email, template: "verifyEmail", data: { name: user.name, url } }),
+        user.emailVerified
+          ? sendEmail({
+              to: user.email,
+              template: "confirmNewEmail",
+              data: { name: user.name, url },
+            })
+          : sendEmail({ to: user.email, template: "verifyEmail", data: { name: user.name, url } }),
         "verify-email",
       )
     },
@@ -111,6 +119,23 @@ export const auth = betterAuth({
         },
       }
     : {},
+
+  user: {
+    // E-mail change (spec 7.12): confirm from the CURRENT address first, then verify the new one.
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+        runInBackground(
+          sendEmail({
+            to: user.email,
+            template: "confirmEmailChange",
+            data: { name: user.name, newEmail, url },
+          }),
+          "confirm-email-change",
+        )
+      },
+    },
+  },
 
   account: {
     accountLinking: { enabled: true, trustedProviders: ["google"] },
@@ -136,6 +161,22 @@ export const auth = betterAuth({
   },
 
   databaseHooks: {
+    user: {
+      create: {
+        // Runs after the sign-up transaction commits. If it fails, the onboarding page
+        // calls ensureUserDefaults again, so the user is never left without categories.
+        after: async (created) => {
+          try {
+            await ensureUserDefaults(created.id)
+          } catch (error) {
+            console.error(
+              "[auth] default categories failed:",
+              error instanceof Error ? error.name : "unknown",
+            )
+          }
+        },
+      },
+    },
     session: {
       create: {
         before: async (session, ctx) => {

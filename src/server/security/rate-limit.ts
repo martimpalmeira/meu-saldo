@@ -18,6 +18,8 @@ export const RATE_LIMITS = {
   sendEmail: { window: 600, max: 5 },
   securityAction: { window: 600, max: 10 },
   export: { window: 3600, max: 10 },
+  /** Everyday writes (accounts, categories...): generous, only stops abuse. */
+  mutation: { window: 60, max: 120 },
 } satisfies Record<string, RateRule>
 
 type Limiter = { consume: (key: string, rule: RateRule) => Promise<RateResult> }

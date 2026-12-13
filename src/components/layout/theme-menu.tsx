@@ -1,7 +1,6 @@
 "use client"
 
 import { Monitor, Moon, Sun } from "lucide-react"
-import { useTheme } from "next-themes"
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -9,6 +8,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
+import { usePersistedTheme } from "@/hooks/use-persisted-theme"
 
 export const THEME_OPTIONS = [
   { value: "light", label: "Claro", icon: Sun },
@@ -18,7 +18,7 @@ export const THEME_OPTIONS = [
 
 /** Theme picker as a dropdown sub-menu (used inside the user menu). */
 export function ThemeSubMenu() {
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme } = usePersistedTheme()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>

@@ -96,4 +96,29 @@ export const emailMessages = {
     ],
     action: { label: "Ver acessos da conta", url: p.securityUrl },
   }),
+  confirmEmailChange: (p: { name: string; newEmail: string; url: string }): Msg => ({
+    subject: "Confirme a troca do seu e-mail no Meu Saldo",
+    preview: "Alguém pediu para trocar o e-mail da sua conta.",
+    title: "Trocar o e-mail da conta?",
+    paragraphs: [
+      greet(p.name),
+      `Recebemos um pedido para trocar o e-mail da sua conta para ${p.newEmail}.`,
+      "Se foi você, toque no botão abaixo. Depois, enviaremos um link para o novo endereço para concluir a troca.",
+    ],
+    action: { label: "Confirmar a troca", url: p.url },
+    footnote:
+      "O link vale por 1 hora. Se não foi você, ignore este e-mail e troque sua senha: seu e-mail atual continua valendo.",
+  }),
+
+  confirmNewEmail: (p: { name: string; url: string }): Msg => ({
+    subject: "Confirme seu novo e-mail no Meu Saldo",
+    preview: "Último passo para trocar o e-mail da conta.",
+    title: "Confirme seu novo e-mail",
+    paragraphs: [
+      greet(p.name),
+      "Falta só um passo: toque no botão abaixo para que este passe a ser o e-mail da sua conta no Meu Saldo.",
+    ],
+    action: { label: "Confirmar novo e-mail", url: p.url },
+    footnote: "O link vale por 1 hora. Se você não pediu essa troca, pode ignorar esta mensagem.",
+  }),
 }

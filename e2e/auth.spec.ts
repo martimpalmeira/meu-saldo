@@ -60,6 +60,9 @@ test.describe("authentication", () => {
     await page.goto(mail.action!.url)
     await expect(page.getByRole("heading", { name: "E-mail confirmado!" })).toBeVisible()
     await page.getByRole("link", { name: "Começar" }).click()
+    // First access goes through the guided setup.
+    await expect(page).toHaveURL(/\/onboarding$/)
+    await page.getByRole("button", { name: "Pular configuração" }).click()
     await expect(page).toHaveURL(/\/inicio$/)
 
     // Enable 2FA

@@ -14,6 +14,7 @@ export const AUDIT_EVENT_LABELS: Record<AuditEvent, string> = {
   session_revoked: "Sessão encerrada em outro aparelho",
   other_sessions_revoked: "Outras sessões encerradas",
   email_verified: "E-mail confirmado",
+  email_change_requested: "Pedido de troca de e-mail",
   data_exported: "Dados exportados",
   account_deleted: "Conta excluída",
 }
@@ -22,6 +23,7 @@ export const ALERT_EVENTS: ReadonlySet<AuditEvent> = new Set([
   "login_failed",
   "two_factor_disabled",
   "password_reset",
+  "email_change_requested",
 ])
 
 export function formatDateTime(date: Date, timeZone = "America/Sao_Paulo") {

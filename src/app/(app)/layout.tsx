@@ -1,13 +1,19 @@
 import { cookies } from "next/headers"
+import { redirect } from "next/navigation"
 import { QuickAddProvider } from "@/components/forms/quick-add"
 import { AppHeader } from "@/components/layout/app-header"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { BottomNav } from "@/components/layout/bottom-nav"
+import { ThemeSync } from "@/components/layout/theme-sync"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { requireSession } from "@/server/auth/session"
+import { getPreferences } from "@/server/data/preferences"
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user } = await requireSession()
+  const prefs = await getPreferences(user.id)
+  // First access: guided setup (spec 7.2). Skipping it also marks it as done.
+  if (!prefs.onboardingCompletedAt) redirect("/onboarding")
   // Remembers a collapsed sidebar across reloads (cookie written by SidebarProvider).
   const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false"
 
@@ -32,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </main>
         </SidebarInset>
         <BottomNav />
+        <ThemeSync theme={prefs.theme} />
       </SidebarProvider>
     </QuickAddProvider>
   )
