@@ -29,12 +29,7 @@ export function UserMenu({ user }: { user: MenuUser }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          aria-label="Abrir menu da conta"
-        >
+        <Button variant="ghost" size="icon" className="rounded-full">
           <Avatar className="size-9">
             {user.image ? (
               <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />
@@ -43,6 +38,8 @@ export function UserMenu({ user }: { user: MenuUser }) {
               {initials(user.name) || "?"}
             </AvatarFallback>
           </Avatar>
+          {/* The visible initials stay part of the name (WCAG 2.5.3, label in name). */}
+          <span className="sr-only">: abrir menu da conta</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

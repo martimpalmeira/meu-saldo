@@ -34,7 +34,7 @@ import {
   saveNameStepAction,
   skipStepAction,
 } from "@/server/actions/onboarding"
-import { InstallInstructions } from "./install-instructions"
+import { InstallInstructions } from "@/components/pwa/install-instructions"
 
 export type OnboardingCategory = {
   id: string

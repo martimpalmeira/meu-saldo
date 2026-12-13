@@ -110,6 +110,15 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - LGPD: `collectUserData`/`buildUserDataZip` (`server/export/user-data.ts`) nunca incluem senha, segredos do 2FA ou tokens. Tabela nova com `userId`? Acrescente-a ali. Exclusão: `deleteAccountAction` (`server/actions/account.ts`) → `deleteUserAccount` (cascata).
 - Arquivos `"use server"` só podem exportar funções assíncronas (uma constante exportada quebra o build, mas não o typecheck nem os testes).
 
+## PWA, site público e acessibilidade (Fase 9 em diante)
+
+- Service worker: `src/app/sw.ts` (tipos em `tsconfig.sw.json`, checados no `pnpm typecheck`), servido por `app/serwist/[path]/route.ts` (`createSerwistRoute`, esbuild). **Nunca guarde páginas, RSC ou `/api` no cache**: só estáticos. Página offline: `/offline` (pré-cacheada). O registro fica no `SerwistProvider` (`components/providers.tsx`) e é desligado em `next dev`; para testar, use o build de produção.
+- Instalação: estado global em `lib/pwa/install-store.ts` + `useInstallPrompt()`; UI em `components/pwa/` (`InstallBanner` no Início, `InstallInstructions` no onboarding e em Mais). Telas de abertura do iOS: `lib/pwa/splash.ts` + `app/splash/[name]`.
+- Site público: `components/marketing/` (cabeçalho, rodapé, `LegalPage`, mockups feitos com os tokens). Textos legais em `app/(marketing)/termos` e `privacidade`; fatos compartilhados em `lib/legal.ts`. Mudou algo que a Política descreve (fornecedor novo, dado novo, prazo)? Atualize a página e `LEGAL.updatedAt`.
+- Estados: `(app)/loading.tsx`, `(app)/error.tsx` e `error.tsx` (`<ErrorState>`, prop `retry` do Next 16), `global-error.tsx`, `not-found.tsx` e `(app)/not-found.tsx`.
+- Testes de qualidade: `e2e/a11y.spec.ts` (axe sem problemas sérios/críticos + console sem erros/avisos/CSP, temas claro e escuro), `e2e/keyboard.spec.ts` (foco visível) e `e2e/pwa.spec.ts`. Página nova? Acrescente-a à lista do `a11y.spec.ts`.
+- Lighthouse: o MCP falha no Windows (EPERM na pasta temporária); abra o Chromium do Playwright com `--remote-debugging-port` e rode `pnpm dlx lighthouse@12 <url> --port=<porta>` contra o build de produção.
+
 ## Autenticação
 
 - Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.

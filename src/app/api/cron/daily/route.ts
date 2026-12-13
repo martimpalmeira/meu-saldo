@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server"
 import { env } from "@/lib/env"
+import { purgeOldSecurityEvents } from "@/server/data/audit-log"
 import { closeDueInvoices } from "@/server/data/credit-cards"
 import { checkAllInvoiceDueAlerts } from "@/server/data/notifications"
 import { generateDueRecurrences } from "@/server/data/recurrences"
@@ -17,5 +18,6 @@ export async function GET(request: NextRequest) {
   const createdOccurrences = await generateDueRecurrences()
   const closedInvoices = await closeDueInvoices()
   const invoiceAlerts = await checkAllInvoiceDueAlerts()
-  return Response.json({ createdOccurrences, closedInvoices, invoiceAlerts })
+  const purgedSecurityEvents = await purgeOldSecurityEvents()
+  return Response.json({ createdOccurrences, closedInvoices, invoiceAlerts, purgedSecurityEvents })
 }

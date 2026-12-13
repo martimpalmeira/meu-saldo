@@ -38,7 +38,7 @@ export const config = {
   matcher: [
     {
       source:
-        "/((?!api|_next/static|_next/image|icons/|icon.svg|apple-icon|manifest.webmanifest|logo.svg|robots.txt|sitemap.xml).*)",
+        "/((?!api|_next/static|_next/image|icons/|splash/|serwist/|icon.svg|apple-icon|manifest.webmanifest|logo.svg|robots.txt|sitemap.xml).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { MORE_ITEMS } from "@/components/layout/nav-config"
 import { ThemeSwitcher } from "@/components/layout/theme-switcher"
+import { InstallInstructions } from "@/components/pwa/install-instructions"
 import { PageHeader } from "@/components/shared/page-header"
 
 export const metadata: Metadata = { title: "Mais" }
@@ -35,6 +36,13 @@ export default function MaisPage() {
       <section className="space-y-3 rounded-xl border bg-card p-4 shadow-soft">
         <h2 className="text-base">Aparência</h2>
         <ThemeSwitcher />
+      </section>
+      <section className="space-y-3 rounded-xl border bg-card p-4 shadow-soft">
+        <h2 className="text-base">Instalar o app</h2>
+        <p className="text-sm text-muted-foreground">
+          Com o Meu Saldo na tela inicial, ele abre em tela cheia, como um app.
+        </p>
+        <InstallInstructions />
       </section>
     </div>
   )

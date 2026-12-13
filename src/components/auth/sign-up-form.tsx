@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
@@ -107,6 +108,20 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
           {isSubmitting ? "Criando sua conta..." : "Criar conta grátis"}
         </Button>
       </form>
+      <p className="text-center text-sm text-muted-foreground">
+        Ao criar sua conta, você concorda com os{" "}
+        <Link href="/termos" className="font-medium text-foreground underline underline-offset-4">
+          Termos de Uso
+        </Link>{" "}
+        e a{" "}
+        <Link
+          href="/privacidade"
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          Política de Privacidade
+        </Link>
+        .
+      </p>
     </div>
   )
 }

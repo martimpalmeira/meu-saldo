@@ -2,12 +2,35 @@ import { expect, test } from "./support/fixtures"
 import { signUpVerified } from "./support/auth"
 
 test.describe("app shell", () => {
-  test("landing page leads to sign-up", async ({ page }) => {
+  test("landing page leads to sign-up, with Termos and Privacidade (spec 9)", async ({ page }) => {
     await page.goto("/")
     await expect(page.getByRole("heading", { level: 1 })).toContainText("dinheiro")
-    await page.getByRole("link", { name: "Começar agora" }).click()
+    await expect(page.getByRole("img", { name: /Tela inicial do Meu Saldo/ })).toBeVisible()
+
+    const footer = page.getByRole("contentinfo")
+    await footer.getByRole("link", { name: "Termos de Uso" }).click()
+    await expect(page.getByRole("heading", { level: 1, name: "Termos de Uso" })).toBeVisible()
+    await page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "Política de Privacidade" })
+      .click()
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Política de Privacidade" }),
+    ).toBeVisible()
+    await expect(page.getByRole("heading", { name: /Seus direitos/ })).toBeVisible()
+
+    await page.goto("/")
+    await page.getByRole("main").getByRole("link", { name: "Criar conta grátis" }).first().click()
     await expect(page).toHaveURL(/\/cadastro$/)
     await expect(page.getByRole("heading", { name: "Crie sua conta" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Termos de Uso" })).toHaveAttribute(
+      "href",
+      "/termos",
+    )
+    await expect(page.getByRole("link", { name: "Política de Privacidade" })).toHaveAttribute(
+      "href",
+      "/privacidade",
+    )
   })
 
   test("app pages require sign-in and come back after it", async ({ page }) => {

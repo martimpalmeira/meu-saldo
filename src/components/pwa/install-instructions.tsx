@@ -1,44 +1,12 @@
 "use client"
 
 import { Download, EllipsisVertical, MonitorDown, Share, SquarePlus } from "lucide-react"
-import { useEffect, useState, useSyncExternalStore } from "react"
 import { Button } from "@/components/ui/button"
+import { useInstallPrompt } from "@/hooks/use-install-prompt"
 
-type InstallPromptEvent = Event & {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: string }>
-}
-type Platform = "ios" | "android" | "desktop"
-
-function detectPlatform(): Platform {
-  const ua = navigator.userAgent
-  if (/iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1))
-    return "ios"
-  if (/Android/.test(ua)) return "android"
-  return "desktop"
-}
-
-const subscribeNoop = () => () => {}
-
-/** PWA install help (spec 7.2 step 6): native prompt when the browser offers it, steps otherwise. */
+/** PWA install help (spec 7.2 step 6 / Fase 9): native prompt when the browser offers it, steps otherwise. */
 export function InstallInstructions() {
-  const platform = useSyncExternalStore<Platform | null>(subscribeNoop, detectPlatform, () => null)
-  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null)
-  const [installed, setInstalled] = useState(false)
-
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault()
-      setPromptEvent(e as InstallPromptEvent)
-    }
-    const onInstalled = () => setInstalled(true)
-    window.addEventListener("beforeinstallprompt", onPrompt)
-    window.addEventListener("appinstalled", onInstalled)
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt)
-      window.removeEventListener("appinstalled", onInstalled)
-    }
-  }, [])
+  const { platform, installed, canPrompt, prompt } = useInstallPrompt()
 
   if (installed) {
     return (
@@ -50,18 +18,8 @@ export function InstallInstructions() {
 
   return (
     <div className="space-y-4">
-      {promptEvent ? (
-        <Button
-          size="lg"
-          variant="outline"
-          className="w-full"
-          onClick={async () => {
-            await promptEvent.prompt()
-            const choice = await promptEvent.userChoice
-            if (choice.outcome === "accepted") setInstalled(true)
-            setPromptEvent(null)
-          }}
-        >
+      {canPrompt ? (
+        <Button size="lg" variant="outline" className="w-full" onClick={() => void prompt()}>
           <Download aria-hidden data-icon="inline-start" />
           Instalar agora
         </Button>

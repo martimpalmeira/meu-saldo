@@ -8,6 +8,7 @@ import { FormAlert } from "@/components/auth/form-alert"
 import { MoneyInput } from "@/components/forms/money-input"
 import { IconChip } from "@/components/shared/icon-chip"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -290,14 +291,12 @@ export function BudgetsView({ data, currentMonth }: { data: BudgetMonth; current
         <Card className="gap-0 px-4 py-2">
           <h2 className="py-2 font-semibold">Categorias com orçamento ({withBudget.length})</h2>
           {withBudget.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-8 text-center">
-              <Wallet aria-hidden className="size-8 text-muted-foreground" />
-              <p className="font-medium">Nenhum orçamento neste mês</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Escolha um valor para as categorias ao lado, copie do mês anterior ou peça uma
-                sugestão pela média dos seus gastos.
-              </p>
-            </div>
+            <EmptyState
+              icon={Wallet}
+              title="Nenhum orçamento neste mês"
+              description="Escolha um valor para as categorias ao lado, copie do mês anterior ou peça uma sugestão pela média dos seus gastos."
+              className="border-0 py-8 shadow-none"
+            />
           ) : (
             <ul className="divide-y">
               {withBudget.map((item) => (

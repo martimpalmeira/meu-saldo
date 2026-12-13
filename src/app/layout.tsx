@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from "next"
 import { Plus_Jakarta_Sans } from "next/font/google"
 import { headers } from "next/headers"
 import { Providers } from "@/components/providers"
+import { splashStartupImages } from "@/lib/pwa/splash"
 import "./globals.css"
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
-  subsets: ["latin", "latin-ext"],
+  // pt-BR fits in "latin" (incl. − › €): one preloaded file keeps the LCP low (spec 9).
+  subsets: ["latin"],
   display: "swap",
 })
 
@@ -19,7 +21,12 @@ export const metadata: Metadata = {
   description:
     "Registre gastos em segundos, planeje o mês com orçamentos, controle cartões e alcance suas metas.",
   applicationName: "Meu Saldo",
-  appleWebApp: { capable: true, title: "Meu Saldo", statusBarStyle: "default" },
+  appleWebApp: {
+    capable: true,
+    title: "Meu Saldo",
+    statusBarStyle: "default",
+    startupImage: splashStartupImages(),
+  },
   formatDetection: { telephone: false },
 }
 

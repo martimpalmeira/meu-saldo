@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { InstallBanner } from "@/components/pwa/install-banner"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
@@ -82,6 +83,7 @@ export default async function InicioPage({ searchParams }: PageProps<"/inicio">)
         </nav>
       </div>
 
+      <InstallBanner />
       <Suspense fallback={<SummarySkeleton />}>
         <SummarySection {...props} />
       </Suspense>

@@ -13,7 +13,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 6: Orçamentos, metas e notificações** (2026-12-13)
 - [x] **Fase 7: Dashboard e relatórios** (2026-12-13)
 - [x] **Fase 8: Exportações** (2026-12-13)
-- [ ] Fase 9: PWA, polimento e acessibilidade
+- [x] **Fase 9: PWA, polimento e acessibilidade** (2026-12-13)
 - [ ] Fase 10: Hardening, testes finais e deploy
 
 ### Fase 0: o que foi entregue
@@ -117,6 +117,20 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - Downloads feitos pelo app (não por link direto): mostram "Gerando…" e transformam erros (limite, sessão expirada) em aviso na tela. Rotas `/api/relatorios/pdf`, `/api/relatorios/csv` e `/api/meus-dados` validam a sessão (o proxy não passa por `/api`), aplicam limite (30 relatórios e 5 exportações completas por hora) e respondem com `Cache-Control: private, no-store`.
 - Testes: 246 unitários/componentes (CSV: BOM, `;`, aspas, quebras de linha, proteção contra fórmula, números e datas no formato brasileiro; nomes dos arquivos; variação %), 133 de integração (**aceite: CSV do usuário demo bate com os totais do relatório**; PDF válido com várias páginas, também para período vazio; ZIP com todos os arquivos, todas as transações e nenhum segredo; isolamento nas exportações; exclusão com senha, com 2FA, conta Google, sem sessão; só o próprio usuário some) e 44 E2E (baixar PDF e CSV e conferir o conteúdo; baixar os dados, errar a senha, excluir a conta e não conseguir mais entrar), no desktop e no celular.
 
+### Fase 9: o que foi entregue
+
+- **PWA instalável** com Serwist (integração para Turbopack: o service worker `src/app/sw.ts` é compilado com esbuild e servido em `/serwist/sw.js`). Manifest e ícones (192, 512 e maskable) já existiam. Agora há também **telas de abertura do iPhone** (12 tamanhos, geradas do logo em `/splash/*.png`) e a página **"Você está sem internet"** (`/offline`), que aparece quando uma página é aberta sem conexão.
+- **Cache pensado para dinheiro**: só arquivos do app (CSS, fontes, ícones e scripts com hash) ficam no aparelho. Páginas, dados e `/api` vão sempre para a rede e **nunca são guardados**, nem depois de sair da conta num celular emprestado. A instalação baixa só ~190 KB (CSS, fonte e arquivos públicos); os scripts entram no cache quando são usados.
+- **Convite para instalar**: banner no Início quando o navegador oferece instalar (Chrome/Edge/Android) ou no iPhone/iPad (abre as instruções do Safari). "Agora não" esconde por 30 dias. A seção "Instalar o app" ficou também em **Mais**, e as instruções do onboarding usam o mesmo estado (o evento `beforeinstallprompt` é capturado logo no carregamento).
+- **Landing nova**: proposta de valor, 4 benefícios, **mockups do app** (celular com o Início, fatura do cartão, orçamento diário e relatório), seção de privacidade, chamada final e rodapé com links. Os mockups são feitos com os componentes e cores do próprio app (acompanham o tema, sem imagens para baixar).
+- **Termos de Uso** (`/termos`) e **Política de Privacidade** (`/privacidade`, LGPD) em português claro, com resumo no topo e índice: dados coletados, finalidades e bases legais, fornecedores (Vercel, Neon, Upstash, Resend, Google, Have I Been Pwned), transferência internacional, cookies (só essenciais), segurança, prazos, direitos do titular (com o caminho no app para cada um), idade mínima e contato. O cadastro avisa que criar a conta aceita os dois documentos.
+- **Registros de segurança expiram em 12 meses**: o cron diário apaga os mais antigos (`purgeOldSecurityEvents`), como a política promete.
+- **Estados que faltavam**: `loading.tsx` (esqueleto imediato ao navegar na área logada), `error.tsx` (mensagem amigável com "Tentar de novo" e código do erro, mantendo o menu), `global-error.tsx`, `not-found.tsx` (site e área logada). Orçamentos passou a usar o `<EmptyState>` padrão.
+- **Acessibilidade**: auditoria com axe em 23 páginas (públicas e logadas), temas claro e escuro, desktop e celular: **zero problemas sérios ou críticos**. Correções: o botão do avatar agora inclui as iniciais visíveis no nome acessível (WCAG 2.5.3); abas inativas e botão destrutivo no tema claro passaram a ter contraste AA. Teste de teclado: o link "Pular para o conteúdo" e o foco visível em todos os elementos alcançáveis com Tab.
+- **Console limpo**: o Zod tentava usar `eval` (bloqueado pela CSP) e o cabeçalho `Permissions-Policy` tinha uma diretiva obsoleta. Os dois foram corrigidos, e o E2E agora reprova qualquer erro ou aviso de console e qualquer violação de CSP.
+- **Lighthouse (celular, build de produção local)**: landing com Desempenho 96–98, Acessibilidade 100, Boas práticas 100, SEO 100; LCP de 2,3 a 2,8 s (varia entre rodadas na simulação de 4G lento); CLS 0. `/entrar` 97/100/100/100 e `/termos` 99/100/100/100. Para baixar o LCP, a fonte passou a pré-carregar só o subconjunto `latin`, que já cobre o português. Também entraram `robots.txt` e `sitemap.xml`.
+- Testes: 247 unitários/componentes, 134 de integração (retenção dos registros de segurança) e 54 E2E. Os E2E novos cobrem: PWA (manifest, ícones, splash, service worker ativo, cache só com arquivos estáticos, página offline com a rede desligada e o convite de instalação no iPhone); axe + console em 23 páginas × 2 temas; teclado; e links de Termos e Privacidade na landing e no cadastro. Tudo no desktop e no celular.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -208,6 +222,17 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Exclusão de conta: senha (+ código 2FA, se ligado); conta só com Google precisa ter entrado há ≤ 15 min | O 2FA do Better Auth só existe para quem tem senha; para contas Google, entrar de novo é a prova de identidade. |
 | 2026-12-13 | Exclusão apaga na hora (sem período de carência) e registra `account_deleted` sem `userId` | A spec pede "apaga todos os dados"; o registro anônimo mantém o histórico de segurança coerente. |
 | 2026-12-13 | Exportação completa vai para o histórico de segurança (`data_exported`); PDF e CSV de relatório não | O ZIP tem tudo e é o evento sensível; relatório é uso do dia a dia. |
+| 2026-12-13 | Service worker **não guarda páginas nem respostas de API** (NetworkOnly); só arquivos estáticos | Dados financeiros não podem ficar no aparelho nem aparecer desatualizados; sem internet, a página offline explica o motivo. |
+| 2026-12-13 | Pré-cache leve (CSS, fontes, `public/`); scripts entram no cache no primeiro uso | Instalar não deve custar 2 MB de dados móveis. |
+| 2026-12-13 | `SerwistProvider` com `reloadOnOnline={false}` e `cacheOnNavigation={false}`; desligado em `next dev` | Recarregar ao voltar a conexão apagaria um formulário em andamento; navegar não deve guardar páginas. |
+| 2026-12-13 | `skipWaiting` + `clientsClaim`: versão nova do app vale na hora | Como nenhuma página fica em cache, não há risco de misturar versões; poupa um aviso de "atualizar". |
+| 2026-12-13 | Banner de instalação só no Início, e só quando o navegador oferece instalar ou no iPhone; "Agora não" = 30 dias | Ajuda sem incomodar; em navegadores que não instalam PWA, o banner não aparece. |
+| 2026-12-13 | Termos e Privacidade leem `NEXT_PUBLIC_LEGAL_NAME` e `NEXT_PUBLIC_CONTACT_EMAIL`; sem eles, o texto aponta para Configurações › Dados | O responsável e o e-mail de contato ainda não existem; o texto fica correto nos dois casos. |
+| 2026-12-13 | Idade mínima de 18 anos | Evita o regime de dados de crianças e adolescentes (art. 14 da LGPD) num app de finanças. |
+| 2026-12-13 | Registros de segurança guardados por 12 meses (o Marco Civil exige ao menos 6) | Cobre a obrigação legal com folga para investigar incidentes, sem guardar para sempre. |
+| 2026-12-13 | Zod com `jitless` no navegador | O Zod testa `eval`, que a CSP bloqueia; nos formulários pequenos não há diferença de velocidade. |
+| 2026-12-13 | Fonte com subconjunto `latin` só | O português (incluindo "−", "›" e "€") cabe nele; pré-carregar um arquivo em vez de dois baixou o LCP. |
+| 2026-12-13 | Botão destrutivo sólido no tema claro (texto branco no vermelho); suave no escuro | O tom suave do shadcn no claro ficava em 4,3:1, abaixo do AA. |
 
 ## Pendências
 
@@ -221,6 +246,9 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] PDF: ao copiar texto do PDF, palavras com "fi"/"fl" saem sem uma letra (ligadura da fonte); a impressão e a leitura não são afetadas. Reavaliar se o `@react-pdf/renderer` permitir desligar ligaduras.
 - [ ] E-mail de confirmação depois da exclusão da conta (hoje só a tela de despedida).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
+- [ ] **Dono do projeto (antes de produção):** preencher `NEXT_PUBLIC_LEGAL_NAME` (quem responde pelo app) e `NEXT_PUBLIC_CONTACT_EMAIL` (e-mail para pedidos de dados) e, de preferência, pedir a um advogado que revise os Termos e a Política de Privacidade.
+- [ ] Testar a instalação num iPhone e num Android de verdade depois do deploy (aqui foi testado no Chromium com a rede desligada; o Safari do iOS não roda no Playwright no Windows).
+- [ ] Rodar o Lighthouse de novo no domínio de produção (com HTTPS e CDN da Vercel, os números costumam melhorar).
 
 - [x] Repositório no GitHub criado (`origin`, 2026-12-13).
 - [x] Início: "faturas abertas" e "próximas contas" (Fase 7).

@@ -1,3 +1,4 @@
+import { withSerwist } from "@serwist/turbopack"
 import type { NextConfig } from "next"
 
 // Validates environment variables at build/dev start: missing required vars fail fast.
@@ -11,7 +12,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ]
@@ -41,4 +42,5 @@ const nextConfig: NextConfig = {
   },
 }
 
-export default nextConfig
+// Serwist (PWA): keeps esbuild out of the server bundle; the worker is served by app/serwist.
+export default withSerwist(nextConfig)
