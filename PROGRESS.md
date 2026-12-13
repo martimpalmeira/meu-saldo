@@ -7,7 +7,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 0: Fundação** (2026-12-12)
 - [x] **Fase 1: Autenticação e segurança base** (2026-12-12)
 - [x] **Fase 2: Contas, categorias e onboarding** (2026-12-12)
-- [ ] Fase 3: Transações
+- [x] **Fase 3: Transações** (2026-12-13)
 - [ ] Fase 4: Cartões, faturas e parcelamento
 - [ ] Fase 5: Recorrências
 - [ ] Fase 6: Orçamentos, metas e notificações
@@ -54,6 +54,18 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - Campo de dinheiro com máscara brasileira (digitar 1234 mostra R$ 12,34), botão de sinal acessível e cálculo que não depende da posição do cursor.
 - Testes: 186 unitários/componentes, 48 de integração (padrões no cadastro, regras de contas e categorias, mesclar/reordenar/arquivar, onboarding, perfil, troca de e-mail e **isolamento entre usuários** nas funções de dados, nas Server Actions e no próprio banco), 24 E2E (onboarding completo até `/inicio`, contas e categorias no desktop e no celular).
 
+### Fase 3: o que foi entregue
+
+- Tabela `transaction` (migração `0003`, com a extensão `unaccent`): valor sempre positivo em centavos, `direction` (entrada/saída), `date` e `reportDate`, situação paga/pendente, etiquetas, observações e exclusão reversível (`deletedAt`). Restrições no banco: conta **ou** cartão, transferência sem categoria, FKs compostas por usuário.
+- **Saldos (spec 6.2):** saldo da conta = inicial + receitas pagas − despesas pagas ± transferências pagas; previsto = atual + pendentes até o fim do mês; total soma só contas ativas marcadas "somar no total". Transferência nunca conta como receita/despesa.
+- **Lançamento rápido** ("+" no celular, botão na barra lateral, tecla `N`): valor já focado, conta e data preenchidas (última conta usada). Despesa em 3 interações depois de abrir: valor → categoria → Salvar. Abas Despesa/Receita/Transferência, grade de categorias com subcategoria opcional, descrição com autocompletar que sugere a categoria usada antes, atalhos "Hoje"/"Ontem", pago/pendente (data futura vira pendente), observações e etiquetas. O mesmo formulário edita e exclui.
+- **Transações** (`/transacoes`): lista agrupada por dia com saldo do dia, filtros no endereço (mês, período, tipo, contas, categorias com subcategorias, situação, faixa de valor, etiqueta, busca sem acento), totais do filtro, seleção com ações em lote (marcar como pago, mudar categoria, excluir) e "Carregar mais" por cursor.
+- Excluir mostra "Desfazer" (8 s); criar também ("Desfazer" apaga o que acabou de ser lançado).
+- **Contas:** saldo atual e previsto em cada conta, total atual e previsto, botão "Transferir" e "Ver lançamentos" (lista filtrada pela conta). Conta com lançamentos só pode ser arquivada.
+- **Início:** saldo total, receitas, despesas e resultado do mês, saldo previsto e últimas 5 transações.
+- **Categorias:** excluir uma categoria usada pede para qual categoria levar os lançamentos; mesclar também leva os lançamentos.
+- Testes: 207 unitários/componentes (datas, `parseBRL`, parcelas com centavos na 1ª, filtros da URL ida e volta, validações), 69 de integração (saldos conferidos com conta feita à mão, transferências, troca de tipo, desfazer/purga, filtros, paginação sem repetir, **isolamento entre usuários** em dados, actions e banco) e 30 E2E (lançar despesa e ver no Início; filtros sobrevivem à recarga; editar; excluir e desfazer; transferência entre contas), no desktop e no celular.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -94,6 +106,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-12 | Tema salvo no navegador (sem flash) e também na conta; a conta só vale em aparelho que nunca escolheu tema | Evita piscar a tela e mantém a escolha entre aparelhos. |
 | 2026-12-12 | `Select` do shadcn com 40px de altura; `<fieldset>` sempre com `min-w-0` | Alvo de toque consistente; achado no E2E mobile: `fieldset` não encolhe por padrão e empurrava a página para os lados. |
 | 2026-12-12 | Diálogos e gavetas com rolagem interna | Achado no E2E: em telas baixas o botão de salvar ficava fora de alcance. |
+| 2026-12-13 | Transferência = duas linhas (saída e entrada) com o mesmo `transferGroupId` e a coluna `direction` | Saldo por conta vira uma soma simples; sem filtro de conta a lista mostra uma linha só (a de saída); filtrando por conta aparece a ponta daquela conta com + ou −. |
+| 2026-12-13 | Excluir não pede confirmação: some na hora com "Desfazer"; a linha fica guardada 1 dia e depois é apagada de vez | A spec pede "Desfazer"; um diálogo a mais atrapalha o uso diário. A purga roda junto com a próxima exclusão, sem cron. |
+| 2026-12-13 | Período padrão da lista é o mês atual (no fuso do usuário) | É o recorte que a pessoa mais consulta; "Todo o período" fica a um clique. |
+| 2026-12-13 | "Extrato" da conta é a lista de transações filtrada pela conta | Uma tela só, com os mesmos filtros e ações. |
+| 2026-12-13 | Descrição opcional; sem descrição a linha mostra o nome da categoria | Mantém o lançamento em 3 interações. |
+| 2026-12-13 | Busca sem acento com a extensão `unaccent` do Postgres | "cafe" encontra "Café"; disponível no Neon e no Postgres local. |
+| 2026-12-13 | Cartão, parcelamento e "repetir" ficam fora do formulário nesta fase | Dependem das faturas (Fase 4) e das regras recorrentes (Fase 5); o modelo já aceita `creditCardId` e `reportDate`. |
 
 ## Pendências
 
@@ -101,7 +120,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] **Dono do projeto (antes de produção):** criar um banco **Upstash Redis** (`UPSTASH_REDIS_REST_URL`/`TOKEN`).
 - [ ] **Dono do projeto:** no Google Cloud, cadastrar as URIs de produção quando houver domínio e publicar a tela de consentimento.
 - [ ] Upload de foto de perfil (depende de Vercel Blob).
-- [ ] Seed de demonstração para desenvolvimento (usuário com contas, categorias e, a partir da Fase 3, transações de exemplo).
+- [ ] Seed de demonstração para desenvolvimento (usuário com contas, categorias e transações de exemplo).
 - [ ] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
 
