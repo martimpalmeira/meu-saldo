@@ -1,101 +1,118 @@
-import { ArrowDownRight, ArrowUpRight, CalendarClock, Scale, Sprout, Wallet } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { QuickAddButton } from "@/components/forms/quick-add"
-import { ComingSoon } from "@/components/shared/coming-soon"
-import { EmptyState } from "@/components/shared/empty-state"
-import { PageHeader } from "@/components/shared/page-header"
-import { StatCard } from "@/components/shared/stat-card"
-import { TransactionRow } from "@/components/transactions/transaction-row"
+import { Suspense } from "react"
+import {
+  BudgetsSection,
+  CardsSection,
+  CategoriesSection,
+  GoalsSection,
+  InsightsSection,
+  RecentSection,
+  SectionSkeleton,
+  SummarySection,
+  SummarySkeleton,
+  UpcomingSection,
+} from "@/components/dashboard/sections"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { formatMonthLabel, monthBounds, monthOf, todayInTimeZone } from "@/lib/dates"
-import { EMPTY_FILTERS } from "@/lib/transaction-filters"
+import { addMonths, formatMonthLabel, isIsoMonth, monthOf, todayInTimeZone } from "@/lib/dates"
 import { requireSession } from "@/server/auth/session"
 import { getPreferences } from "@/server/data/preferences"
 import { syncRecurrences } from "@/server/data/recurrences"
-import { getBalanceTotals, getPeriodSummary, listTransactions } from "@/server/data/transactions"
 
 export const metadata: Metadata = { title: "Início" }
 
-export default async function InicioPage() {
+/** "Bom dia" / "Boa tarde" / "Boa noite" by the hour in the user's time zone. */
+function greeting(timeZone: string, now = new Date()) {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(now),
+  )
+  if (hour >= 5 && hour < 12) return "Bom dia"
+  if (hour >= 12 && hour < 18) return "Boa tarde"
+  return "Boa noite"
+}
+
+const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1)
+
+export default async function InicioPage({ searchParams }: PageProps<"/inicio">) {
   const { user } = await requireSession()
-  const prefs = await getPreferences(user.id)
+  const [prefs, params] = await Promise.all([getPreferences(user.id), searchParams])
   const today = todayInTimeZone(prefs.timezone)
   // Recurring occurrences due today appear even before the daily cron runs.
   await syncRecurrences(user.id, today)
-  const month = monthOf(today)
-  const { start, end } = monthBounds(month)
-  const [balance, summary, recent] = await Promise.all([
-    getBalanceTotals(user.id, end),
-    getPeriodSummary(user.id, start, end),
-    listTransactions(user.id, { ...EMPTY_FILTERS(today), period: { kind: "all" } }, { limit: 5 }),
-  ])
+  const current = monthOf(today)
+  const asked = typeof params.mes === "string" ? params.mes : null
+  const month = asked && isIsoMonth(asked) ? asked : current
   const firstName = user.name.trim().split(/\s+/)[0] ?? ""
+  const props = { userId: user.id, month, today }
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={firstName ? `Olá, ${firstName}!` : "Olá!"}
-        description={`Este é o resumo de ${formatMonthLabel(month)}.`}
-        actions={<ComingSoon phase="Fase 7" />}
-      />
-      <section
-        aria-label="Resumo do mês"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5"
-      >
-        <StatCard
-          label="Saldo total"
-          cents={balance.current}
-          icon={Wallet}
-          className="col-span-2 lg:col-span-1"
-        />
-        <StatCard
-          label="Receitas do mês"
-          cents={summary.income}
-          icon={ArrowUpRight}
-          tone="positive"
-        />
-        <StatCard
-          label="Despesas do mês"
-          cents={summary.expense}
-          icon={ArrowDownRight}
-          tone="negative"
-        />
-        <StatCard label="Resultado do mês" cents={summary.result} icon={Scale} />
-        <StatCard
-          label="Saldo previsto"
-          cents={balance.projected}
-          icon={CalendarClock}
-          tone="highlight"
-          hint="No fim do mês, com o que está pendente"
-        />
-      </section>
-
-      {recent.items.length === 0 ? (
-        <EmptyState
-          icon={Sprout}
-          title="Vamos começar?"
-          description="Registre seu primeiro gasto ou receita. No celular, toque no botão + lá embaixo; no computador, aperte N."
-          action={<QuickAddButton>Registrar agora</QuickAddButton>}
-        />
-      ) : (
-        <section aria-labelledby="recentes" className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="recentes" className="text-lg font-semibold">
-              Últimas transações
-            </h2>
-            <Button asChild variant="link" className="px-0">
-              <Link href="/transacoes">Ver todas</Link>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl md:text-3xl">
+            {greeting(prefs.timezone)}
+            {firstName ? `, ${firstName}` : ""}!
+          </h1>
+          <p className="text-sm text-muted-foreground md:text-base">
+            {month === current
+              ? "Este é o resumo do seu mês."
+              : "Você está vendo um mês passado ou futuro."}
+          </p>
+        </div>
+        <nav aria-label="Mês do resumo" className="flex items-center gap-1">
+          <Button asChild variant="outline" size="icon" aria-label="Mês anterior">
+            <Link href={`/inicio?mes=${addMonths(month, -1)}`}>
+              <ChevronLeft aria-hidden />
+            </Link>
+          </Button>
+          <span className="min-w-40 text-center font-semibold">
+            {upperFirst(formatMonthLabel(month))}
+          </span>
+          <Button asChild variant="outline" size="icon" aria-label="Próximo mês">
+            <Link href={`/inicio?mes=${addMonths(month, 1)}`}>
+              <ChevronRight aria-hidden />
+            </Link>
+          </Button>
+          {month !== current ? (
+            <Button asChild variant="ghost">
+              <Link href="/inicio">Mês atual</Link>
             </Button>
-          </div>
-          <Card className="gap-0 divide-y overflow-hidden py-0">
-            {recent.items.map((item) => (
-              <TransactionRow key={item.id} item={item} />
-            ))}
-          </Card>
-        </section>
-      )}
+          ) : null}
+        </nav>
+      </div>
+
+      <Suspense fallback={<SummarySkeleton />}>
+        <SummarySection {...props} />
+      </Suspense>
+
+      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="min-w-0 space-y-6">
+          <Suspense fallback={<SectionSkeleton lines={4} />}>
+            <CategoriesSection {...props} />
+          </Suspense>
+          <Suspense fallback={<SectionSkeleton />}>
+            <BudgetsSection {...props} />
+          </Suspense>
+          <Suspense fallback={<SectionSkeleton lines={5} />}>
+            <RecentSection {...props} />
+          </Suspense>
+        </div>
+        <div className="min-w-0 space-y-6">
+          <Suspense fallback={<SectionSkeleton />}>
+            <InsightsSection {...props} />
+          </Suspense>
+          <Suspense fallback={<SectionSkeleton lines={4} />}>
+            <UpcomingSection {...props} />
+          </Suspense>
+          <Suspense fallback={<SectionSkeleton lines={2} />}>
+            <CardsSection {...props} />
+          </Suspense>
+          <Suspense fallback={<SectionSkeleton lines={3} />}>
+            <GoalsSection {...props} />
+          </Suspense>
+        </div>
+      </div>
     </div>
   )
 }

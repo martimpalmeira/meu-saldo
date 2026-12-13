@@ -10,8 +10,8 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 3: Transações** (2026-12-13)
 - [x] **Fase 4: Cartões, faturas e parcelamento** (2026-12-13)
 - [x] **Fase 5: Recorrências** (2026-12-13)
-- [x] Fase 6: Orçamentos, metas e notificações
-- [ ] Fase 7: Dashboard e relatórios
+- [x] **Fase 6: Orçamentos, metas e notificações** (2026-12-13)
+- [x] **Fase 7: Dashboard e relatórios** (2026-12-13)
 - [ ] Fase 8: Exportações
 - [ ] Fase 9: PWA, polimento e acessibilidade
 - [ ] Fase 10: Hardening, testes finais e deploy
@@ -98,6 +98,16 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Notificações** (`/notificacoes` e sino com contador): orçamento, fatura vencendo em até 3 dias (cron diário + ao abrir o app) e meta concluída; abrir uma marca como lida e leva para a tela certa; "Marcar todas como lidas".
 - Testes: 229 unitários/componentes (porcentagens, níveis, dias restantes, "pode gastar por dia", sugestão arredondada, 50/30/20, plano mensal da meta), 111 de integração (aceite: **passar de 80% gera exatamente uma notificação no mês**, mesmo excluindo e desfazendo; 100% à parte; pular direto para 100%; meses passados ignorados; copiar/sugerir sem sobrescrever; mesclar categoria leva o orçamento; metas, retirada acima do guardado, concluída uma vez só; fatura vencendo idempotente e não avisa se paga; **isolamento** em dados, actions e banco) e 38 E2E (criar orçamento → passar de 80% → sino com 1 → notificação leva ao orçamento; meta guardada até concluir → retirar → histórico), no desktop e no celular.
 
+### Fase 7: o que foi entregue
+
+- **Usuário demo** (`pnpm db:seed`): `demo@meusaldo.app` com 12 meses de dados realistas e sempre iguais (gerador com semente fixa): salário, freelas, aluguel e contas fixas recorrentes, 3 contas, 2 cartões (faturas pagas em dia), 3 compras parceladas, transferências para a poupança, orçamentos dos últimos 3 meses, 3 metas (uma concluída) e alertas. Feito pela camada de dados real (faturas, parcelas e recorrências se comportam como no uso). Senha em `DEMO_PASSWORD` (padrão no `.env.example`); o seed se recusa a rodar em produção.
+- **Início completo** (spec 7.3): saudação pelo horário no fuso do usuário ("Boa noite, Ana"), seletor de mês, os 5 cartões com variação % sobre o mês anterior (seta e sinal, nunca só cor), rosca das despesas (top 5 + "Outras", cada fatia leva às transações filtradas), orçamentos mais perto do limite, próximas contas em 15 dias (pendentes, inclusive atrasadas, recorrências e faturas), faturas abertas com limite disponível, 3 metas, últimas 5 transações e até 3 insights. Cada seção carrega sozinha (`Suspense` + esqueleto).
+- **Relatórios** (`/relatorios`, spec 8.1–8.3): período mês/trimestre/ano/personalizado na URL, sempre comparado ao período anterior equivalente. Resumo com taxa de poupança e comparação com a média dos 3 meses anteriores; despesas por categoria (rosca + tabela com %, variação, minigráfico de 6 meses e subcategorias); evolução de 6 ou 12 meses com resultado (e tabela); ritmo de gastos dia a dia contra a média; calendário de gastos e dia da semana; 10 maiores despesas; orçamento × realizado; fixos × variáveis (recorrentes, parcelas, avulsos); 50/30/20 real × referência; cartões (faturado e parcelas comprometidas nos próximos 6 meses); metas no período; receitas por fonte.
+- **Insights** (`server/insights/`, funções puras): categoria acima/abaixo da média dos 3 meses, orçamento estourado, resultado negativo, taxa de poupança melhor que a anterior, assinaturas × renda, "reduzindo X em 20%...", parcelas do próximo mês, dia da semana que mais gasta. Pontuados, de 3 a 6 por período, no máximo 2 de tendência e sempre ao menos um que não seja alerta quando houver.
+- **Gráficos**: Recharts (componentes de chart do shadcn) carregados sob demanda; cores de receita (azul) e despesa (laranja) validadas para daltonismo nos dois temas; animação de 250 ms, desligada com "reduzir movimento"; legenda sempre presente e tabela/lista com os valores.
+- Agregações em SQL (somas agrupadas por categoria, mês ou dia, com os índices `(userId, reportDate)` / `(userId, date)`).
+- Testes: 239 unitários/componentes (período: padrão, ida e volta na URL, limites, período anterior; cada regra de insight), 123 de integração (**aceite: cada número dos relatórios do usuário demo conferido com uma conta independente** em 5 períodos; evolução, ritmo, parcelas comprometidas, orçamento × realizado; próximas contas; isolamento) e 40 E2E (despesa aparece no Início e nos relatórios, rosca leva às transações filtradas, troca de período), no desktop e no celular.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -175,6 +185,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Meta concluída volta a "em andamento" se uma retirada ou novo alvo deixar abaixo de 100%; a notificação de conclusão sai uma vez só por meta | Status sempre reflete o valor; sem spam ao oscilar. |
 | 2026-12-13 | Fatura vencendo: avisa quando faltam até 3 dias e ainda há valor a pagar; uma por fatura | Tempo para pagar sem virar ruído. |
 | 2026-12-13 | Notificações não podem ser apagadas, só marcadas como lidas | A chave de dedupe depende da linha existir; apagar faria o alerta voltar. |
+| 2026-12-13 | Ritmo de gastos e calendário usam a **data da compra**; todo o resto dos relatórios usa `reportDate` | Ritmo e calendário falam de _quando_ você gasta; com o vencimento da fatura, as compras no cartão apareceriam todas no dia 10. |
+| 2026-12-13 | Comparação "vs média" usa a média mensal dos 3 meses anteriores ao início do período | Funciona igual para mês, trimestre, ano e intervalo. |
+| 2026-12-13 | 50/30/20 real: o grupo vem da categoria (ou da principal, se a sub não tiver); "Poupar" = despesas do grupo poupança + o que sobrou (resultado positivo) | Mostra o que de fato foi guardado, não só o que foi lançado como investimento. |
+| 2026-12-13 | "Assinaturas" do insight = recorrências ativas de despesa cuja categoria principal tem "assinatura" no nome | Usa a categoria padrão "Assinaturas e serviços" sem um campo novo no banco; renomear a categoria desliga o insight. |
+| 2026-12-13 | Insight de tendência só com média ≥ R$ 50/mês e diferença ≥ R$ 50 e 25% | Evita "+329%" em categorias quase sem gasto. |
+| 2026-12-13 | Cores de séries: receita azul e despesa laranja (tokens `--chart-income`/`--chart-expense`); verde/vermelho ficam para texto e ícones | Verde × vermelho reprova no teste de daltonismo (ΔE 5,7). |
+| 2026-12-13 | Seed do demo pela camada de dados real e com semente fixa; o mesmo gerador alimenta o teste de aceite | Dados realistas e reprodutíveis; o teste confere os relatórios contra uma conta independente. |
 
 ## Pendências
 
@@ -183,12 +200,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] **Dono do projeto (antes de produção):** gerar um `CRON_SECRET` (ex.: `openssl rand -hex 32`) e cadastrar na Vercel.
 - [ ] **Dono do projeto:** no Google Cloud, cadastrar as URIs de produção quando houver domínio e publicar a tela de consentimento.
 - [ ] Upload de foto de perfil (depende de Vercel Blob).
-- [ ] Seed de demonstração para desenvolvimento (usuário com contas, categorias e transações de exemplo).
+- [x] Seed de demonstração para desenvolvimento (Fase 7: `pnpm db:seed`, usuário demo com 12 meses).
 - [x] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6: cartão 50/30/20 na tela de Orçamentos).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
 
 - [x] Repositório no GitHub criado (`origin`, 2026-12-13).
-- [ ] Início: "faturas abertas" e "próximas contas" (Fase 7).
-- [ ] Saudação por horário ("Boa noite, Ana") e seletor de mês no Início (Fase 7, depende do fuso do usuário).
+- [x] Início: "faturas abertas" e "próximas contas" (Fase 7).
+- [x] Saudação por horário ("Boa noite, Ana") e seletor de mês no Início (Fase 7).
+- [ ] Revalidação por tags (spec 10): hoje as mutações usam `revalidatePath("/", "layout")`, que já faz o Início refletir a nova transação na hora; tags só valem a pena se o Cache Components for religado.
 - [ ] `pnpm audit`: 1 vulnerabilidade moderada (esbuild antigo dentro do `drizzle-kit`, só em desenvolvimento; nenhuma alta/crítica). Reavaliar quando o drizzle-kit atualizar.
 - [ ] Na página `/design`, o painel claro herda alguns estilos `dark:` quando o app está no tema escuro (limitação do seletor `.dark *`; só afeta essa página de dev).

@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
-import { budgetLevel, fiftyThirtyTwenty } from "@/lib/budgets"
+import { budgetLevel } from "@/lib/budgets"
 import { formatMonthLabel } from "@/lib/dates"
-import { formatCents } from "@/lib/money"
+import { fiftyThirtyTwenty, formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import {
   copyPreviousBudgetsAction,

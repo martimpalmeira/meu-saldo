@@ -22,7 +22,7 @@ A especificação completa está em `docs/PROMPT.md` (fonte de verdade). O progr
 | `pnpm typecheck`                                            | `next typegen` + `tsc --noEmit`                                        |
 | `pnpm test`                                                 | Vitest (projetos `unit` em node e `dom` em jsdom)                      |
 | `pnpm test:e2e`                                             | Playwright contra `next start` na porta 3100 (rode `pnpm build` antes) |
-| `pnpm db:generate` / `db:migrate` / `db:seed` / `db:studio` | Drizzle Kit e seed                                                     |
+| `pnpm db:generate` / `db:migrate` / `db:seed` / `db:studio` | Drizzle Kit e seed (usuário demo `demo@meusaldo.app`, 12 meses)        |
 
 ## Estrutura
 
@@ -93,6 +93,14 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Notificações: `notify(ex, userId, { dedupeKey, ... })` é idempotente (único por usuário + chave). Chaves: `budget:{80|100}:{categoryId}:{mês}`, `invoice-due:{invoiceId}`, `goal-achieved:{goalId}`.
 - Aportes de meta não são lançamentos (não mexem em saldo). `refreshGoalStatus` mantém `status` coerente com o guardado.
 - "Hoje" no servidor sem sessão de página: `userToday(ex, userId)` (`server/data/today.ts`).
+
+## Início e relatórios (Fase 7 em diante)
+
+- Período dos relatórios: `lib/report-period.ts` (parse/serialize da URL, `periodBounds`, `previousPeriod`). Relatório inteiro em `getReport(userId, period, today)` (`server/reports/report.ts`, `cache` por requisição); insights são funções puras em `server/insights/`.
+- Início: seções assíncronas em `components/dashboard/sections.tsx`, cada uma no seu `Suspense`. Próximas contas: `getUpcomingBills` (`server/data/dashboard.ts`).
+- Gráficos: importe de `components/charts/lazy` (Recharts sob demanda). Séries de receita/despesa usam `var(--chart-income)`/`var(--chart-expense)`; categoria usa `var(--cat-N)`. Valide cores novas com o script do guia de dataviz.
+- Usuário demo: `pnpm db:seed` (`server/services/demo-user.ts`). Para olhar as telas sem tocar no Neon: semeie o banco E2E e use a configuração `meu-saldo-preview` do `.claude/launch.json` (build de produção na porta 3102).
+- Elementos irmãos nunca podem ter a mesma `key` (um `PeriodPicker` e um `Suspense` com a mesma chave deixaram a barra de período duplicada).
 
 ## Autenticação
 

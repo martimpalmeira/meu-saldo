@@ -67,10 +67,3 @@ export function suggestBudget(monthlySpent: bigint[]): bigint | null {
   const step = 1000n
   return ((average + step - 1n) / step) * step
 }
-
-/** 50/30/20 reference for a monthly income (spec 7.2 step 5 and report 9). */
-export function fiftyThirtyTwenty(incomeCents: bigint) {
-  const essentials = (incomeCents * 50n) / 100n
-  const lifestyle = (incomeCents * 30n) / 100n
-  return { essentials, lifestyle, savings: incomeCents - essentials - lifestyle }
-}

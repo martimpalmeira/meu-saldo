@@ -45,7 +45,9 @@ test.describe("onboarding, accounts and categories", () => {
     await expect(page.getByRole("heading", { name: "Leve o Meu Saldo no bolso" })).toBeVisible()
     await page.getByRole("button", { name: "Concluir e ir para o início" }).click()
     await expect(page).toHaveURL(/\/inicio$/)
-    await expect(page.getByRole("heading", { name: "Olá, Júlia!" })).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /^(Bom dia|Boa tarde|Boa noite), Júlia!$/,
+    )
     await expect(page.getByRole("region", { name: "Resumo do mês" })).toContainText(
       nbsp("R$ 1.234,56"),
     )

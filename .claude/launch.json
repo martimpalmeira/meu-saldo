@@ -6,6 +6,25 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["dev"],
       "port": 3000
+    },
+    {
+      "name": "meu-saldo-preview",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["start", "--port", "3102"],
+      "port": 3102,
+      "autoPort": false,
+      "env": {
+        "DATABASE_URL": "postgres://meusaldo:meusaldo@localhost:5433/meusaldo_e2e",
+        "BETTER_AUTH_URL": "http://localhost:3102",
+        "BETTER_AUTH_SECRET": "preview-secret-0123456789abcdef012345",
+        "MAIL_TRANSPORT": "file",
+        "AUTH_DISABLE_HIBP": "1",
+        "GOOGLE_CLIENT_ID": "",
+        "GOOGLE_CLIENT_SECRET": "",
+        "UPSTASH_REDIS_REST_URL": "",
+        "UPSTASH_REDIS_REST_TOKEN": "",
+        "RESEND_API_KEY": ""
+      }
     }
   ]
 }

@@ -2,20 +2,33 @@ import { config } from "dotenv"
 
 config({ path: [".env.local", ".env"], quiet: true })
 
+/*
+ * Development seed: (re)creates the demo user (spec 10) with 12 months of data.
+ * Run with `pnpm db:seed`. The password comes from DEMO_PASSWORD (see .env.example).
+ */
 async function main() {
-  const url = process.env.DATABASE_URL
-  if (!url) {
+  if (!process.env.DATABASE_URL) {
     console.error("DATABASE_URL não definida. Copie .env.example para .env.local e preencha.")
     process.exit(1)
   }
-  const { createDb } = await import("./client")
-  const { pool } = createDb(url)
+  if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
+    console.error("O seed de demonstração não roda em produção.")
+    process.exit(1)
+  }
+  // Development-only demo password (also documented in .env.example).
+  const password = process.env.DEMO_PASSWORD || "demo meu saldo 2026"
+  const { todayInTimeZone } = await import("@/lib/dates")
+  const { DEMO_EMAIL, seedDemoUser } = await import("@/server/services/demo-user")
+  const started = Date.now()
+  console.warn(`Criando o usuário demo (${DEMO_EMAIL})... isso leva alguns minutos no Neon.`)
   try {
-    // The demo user (demo@meusaldo.app) with 12 months of data is created in Fase 7.
-    await pool.query("select 1")
-    console.log("Conexão OK. Nada para semear ainda (o usuário demo chega na Fase 7).")
+    const result = await seedDemoUser({ today: todayInTimeZone("America/Sao_Paulo"), password })
+    console.warn(
+      `Pronto: ${result.total} lançamentos em ${Math.round((Date.now() - started) / 1000)}s. Entre com ${DEMO_EMAIL} (senha em DEMO_PASSWORD, ou a padrão do .env.example).`,
+    )
   } finally {
-    await pool.end()
+    const holder = globalThis as unknown as { __meuSaldoDb?: { pool: { end(): Promise<void> } } }
+    await holder.__meuSaldoDb?.pool.end()
   }
 }
 

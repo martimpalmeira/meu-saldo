@@ -3,7 +3,6 @@ import {
   budgetLevel,
   dailyAllowance,
   daysLeft,
-  fiftyThirtyTwenty,
   percentUsed,
   reachedThreshold,
   suggestBudget,
@@ -41,14 +40,6 @@ describe("budgets (spec 6.5)", () => {
     expect(suggestBudget([30000n, 0n, 0n])).toBe(10000n)
     expect(suggestBudget([0n, 0n, 0n])).toBeNull()
     expect(suggestBudget([])).toBeNull()
-  })
-
-  it("50/30/20 split adds up to the income", () => {
-    expect(fiftyThirtyTwenty(500001n)).toEqual({
-      essentials: 250000n,
-      lifestyle: 150000n,
-      savings: 100001n,
-    })
   })
 })
 

@@ -58,6 +58,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-chart-income: var(--chart-income);
+  --color-chart-expense: var(--chart-expense);
+  --color-chart-violet: var(--chart-violet);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -139,6 +142,11 @@
   --chart-3: var(--cat-6);
   --chart-4: var(--cat-2);
   --chart-5: var(--cat-11);
+  /* Income × expense series: blue/orange pass the CVD check (validated with the dataviz script);
+     green/red does not (deutan ΔE 5.7). The positive/negative tokens stay for text and icons. */
+  --chart-income: #2563eb;
+  --chart-expense: #c2410c;
+  --chart-violet: #7c3aed;
 
   --sidebar: #ffffff;
   --sidebar-foreground: #17201c;
@@ -192,6 +200,9 @@
   --cat-10: #2dd4bf;
   --cat-11: #22d3ee;
   --cat-12: #a8a29e;
+  --chart-income: #3b82f6;
+  --chart-expense: #ea580c;
+  --chart-violet: #a855f7;
 
   --sidebar: #121916;
   --sidebar-foreground: #eef2ef;
