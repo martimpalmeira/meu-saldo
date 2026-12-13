@@ -76,7 +76,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Fatura** (`/cartoes/[id]?fatura=AAAA-MM`): navegação entre faturas, total, pago e falta pagar, compras e pagamentos, **Pagar fatura** (total ou parcial, várias vezes) com "Desfazer". O pagamento é uma transferência conta → cartão: tira da conta, não conta como despesa.
 - Filtro **Cartões** na lista de transações (`cartao` na URL); a linha mostra o cartão e "(2/3)".
 - **Cron diário** `/api/cron/daily` (Vercel Cron, `vercel.json`, protegido por `CRON_SECRET` com comparação em tempo constante): fecha as faturas no dia do fechamento, no fuso de cada usuário. Idempotente.
-- Testes: 220 unitários/componentes (calendário da fatura com bordas, cron), 84 de integração (aceite: R$ 100 em 3x no dia do fechamento cai nas 3 faturas seguintes; pagar reduz a conta; pagamento parcial; limite; escopo das parcelas; troca conta ↔ cartão; cron no fuso do usuário; **isolamento** de cartões, faturas e pagamentos em dados, actions e banco) e 32 E2E (compra parcelada → pagar fatura, desktop e celular).
+- Testes: 218 unitários/componentes (calendário da fatura com bordas, cron), 84 de integração (aceite: R$ 100 em 3x no dia do fechamento cai nas 3 faturas seguintes; pagar reduz a conta; pagamento parcial; limite; escopo das parcelas; troca conta ↔ cartão; cron no fuso do usuário; **isolamento** de cartões, faturas e pagamentos em dados, actions e banco) e 32 E2E (compra parcelada → pagar fatura, desktop e celular).
 
 ## Decisões
 
