@@ -33,7 +33,7 @@ export default function LandingPage() {
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 md:px-6">
         <Logo />
         <Button asChild variant="ghost">
-          <Link href="/inicio">Entrar</Link>
+          <Link href="/entrar">Entrar</Link>
         </Button>
       </header>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-14 px-4 py-12 md:px-6">
@@ -50,7 +50,7 @@ export default function LandingPage() {
             com metas. Tudo em português claro, no celular ou no computador.
           </p>
           <Button asChild size="lg">
-            <Link href="/inicio">
+            <Link href="/cadastro">
               Começar agora
               <ArrowRight aria-hidden data-icon="inline-end" />
             </Link>

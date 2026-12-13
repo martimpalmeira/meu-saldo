@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { Plus_Jakarta_Sans } from "next/font/google"
+import { headers } from "next/headers"
 import { Providers } from "@/components/providers"
 import "./globals.css"
 
@@ -32,7 +33,10 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Set by src/proxy.ts. Reading headers renders every page per request, which the CSP nonce needs.
+  const nonce = (await headers()).get("x-nonce") ?? undefined
+
   return (
     <html
       lang="pt-BR"
@@ -40,7 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full">
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   )

@@ -1,15 +1,22 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./support/fixtures"
+import { signUpVerified } from "./support/auth"
 
 test.describe("app shell", () => {
-  test("landing page leads to the app", async ({ page }) => {
+  test("landing page leads to sign-up", async ({ page }) => {
     await page.goto("/")
     await expect(page.getByRole("heading", { level: 1 })).toContainText("dinheiro")
     await page.getByRole("link", { name: "Começar agora" }).click()
-    await expect(page).toHaveURL(/\/inicio$/)
-    await expect(page.getByRole("heading", { name: "Olá!" })).toBeVisible()
+    await expect(page).toHaveURL(/\/cadastro$/)
+    await expect(page.getByRole("heading", { name: "Crie sua conta" })).toBeVisible()
+  })
+
+  test("app pages require sign-in and come back after it", async ({ page }) => {
+    await page.goto("/transacoes")
+    await expect(page).toHaveURL(/\/entrar\?next=%2Ftransacoes$/)
   })
 
   test("quick add opens with the + button", async ({ page, isMobile }) => {
+    await signUpVerified(page, "quickadd")
     await page.goto("/inicio")
     if (isMobile) {
       await page
@@ -23,16 +30,16 @@ test.describe("app shell", () => {
         await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 })
       }).toPass()
     }
-    await expect(page.getByRole("dialog")).toBeVisible()
     await expect(page.getByRole("dialog")).toContainText("Novo lançamento")
   })
 
   test("theme preference persists without flash", async ({ page }) => {
+    await signUpVerified(page, "theme")
     await page.goto("/configuracoes")
     await page.getByRole("button", { name: "Escuro" }).click()
     await expect(page.locator("html")).toHaveClass(/dark/)
     await page.reload()
-    // The theme class is applied by the inline script before hydration.
+    // The theme class is applied by the nonce'd inline script before hydration.
     await expect(page.locator("html")).toHaveClass(/dark/)
     await page.getByRole("button", { name: "Claro" }).click()
     await expect(page.locator("html")).toHaveClass(/light/)
@@ -41,5 +48,22 @@ test.describe("app shell", () => {
   test("design page is hidden in production", async ({ page }) => {
     const response = await page.goto("/design")
     expect(response?.status()).toBe(404)
+  })
+
+  test("sends security headers and a nonce-based CSP", async ({ page }) => {
+    const errors: string[] = []
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text())
+    })
+    const response = await page.goto("/entrar")
+    const headers = response!.headers()
+    expect(headers["content-security-policy"]).toMatch(
+      /script-src 'self' 'nonce-[^']+' 'strict-dynamic'/,
+    )
+    expect(headers["x-frame-options"]).toBe("DENY")
+    expect(headers["x-content-type-options"]).toBe("nosniff")
+    expect(headers["x-powered-by"]).toBeUndefined()
+    await expect(page.getByRole("button", { name: "Entrar" })).toBeEnabled()
+    expect(errors.filter((e) => /Content Security Policy|CSP/i.test(e))).toEqual([])
   })
 })

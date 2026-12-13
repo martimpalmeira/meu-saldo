@@ -3,9 +3,9 @@ import { Logo } from "@/components/brand/logo"
 import { QuickAddButton } from "@/components/forms/quick-add"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { NotificationBell } from "./notification-bell"
-import { UserMenu } from "./user-menu"
+import { type MenuUser, UserMenu } from "./user-menu"
 
-export function AppHeader() {
+export function AppHeader({ user }: { user: MenuUser }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b bg-background/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/70 md:px-6">
       <SidebarTrigger
@@ -18,7 +18,7 @@ export function AppHeader() {
       <div className="ml-auto flex items-center gap-1.5">
         <QuickAddButton className="hidden md:inline-flex" />
         <NotificationBell />
-        <UserMenu />
+        <UserMenu user={user} />
       </div>
     </header>
   )

@@ -1,5 +1,5 @@
 # Optional local Postgres for development and integration tests.
-# Usage: docker compose up -d  ->  DATABASE_URL=postgres://meusaldo:meusaldo@localhost:5432/meusaldo
+# Usage: docker compose up -d  ->  DATABASE_URL=postgres://meusaldo:meusaldo@localhost:5433/meusaldo
 services:
   postgres:
     image: postgres:18-alpine
@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: meusaldo
       POSTGRES_DB: meusaldo
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - meusaldo-pg:/var/lib/postgresql
 

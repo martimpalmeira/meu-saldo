@@ -1,31 +1,47 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 
+const flag = z
+  .enum(["0", "1", "true", "false"])
+  .optional()
+  .transform((v) => v === "1" || v === "true")
+
 /**
  * Typed, validated environment variables.
  * Imported by next.config.ts, so `next build` fails when a required variable is missing.
- * Variables marked "(Fase N)" become required in the phase that starts using them.
+ * Services that are optional in development (Resend, Upstash, Google) are enforced at runtime
+ * in production by the modules that use them (fail closed).
  */
 export const env = createEnv({
   server: {
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** Set by Vercel: "production" | "preview" | "development". */
+    VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
     DATABASE_URL: z.url(),
 
-    // (Fase 1) Authentication
-    BETTER_AUTH_SECRET: z.string().min(32).optional(),
+    // Authentication
+    BETTER_AUTH_SECRET: z.string().min(32),
     BETTER_AUTH_URL: z.url().optional(),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    /** Disables the Have I Been Pwned check (only for offline automated tests). */
+    AUTH_DISABLE_HIBP: flag,
 
-    // (Fase 1) E-mail
+    // E-mail
     RESEND_API_KEY: z.string().min(1).optional(),
-    EMAIL_FROM: z.string().min(3).optional(),
+    EMAIL_FROM: z.string().min(3).default("Meu Saldo <onboarding@resend.dev>"),
+    /**
+     * resend: real delivery | console: prints to the terminal (development only)
+     * file: writes JSON files to .mail-outbox/ (automated tests).
+     * Defaults to resend when RESEND_API_KEY is set, otherwise console.
+     */
+    MAIL_TRANSPORT: z.enum(["resend", "console", "file"]).optional(),
 
-    // (Fase 1) Rate limiting
+    // Rate limiting
     UPSTASH_REDIS_REST_URL: z.url().optional(),
     UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 
-    // (Fase 4) Scheduled jobs
+    // Scheduled jobs (Fase 4)
     CRON_SECRET: z.string().min(16).optional(),
 
     // Optional observability
@@ -36,13 +52,16 @@ export const env = createEnv({
   },
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
+    VERCEL_ENV: process.env.VERCEL_ENV,
     DATABASE_URL: process.env.DATABASE_URL,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+    AUTH_DISABLE_HIBP: process.env.AUTH_DISABLE_HIBP,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     EMAIL_FROM: process.env.EMAIL_FROM,
+    MAIL_TRANSPORT: process.env.MAIL_TRANSPORT,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
     CRON_SECRET: process.env.CRON_SECRET,
@@ -51,6 +70,9 @@ export const env = createEnv({
   },
   // Treat empty strings (e.g. `FOO=` in .env) as undefined.
   emptyStringAsUndefined: true,
-  // Escape hatch for tooling that never touches runtime config (e.g. lint in CI).
+  // Escape hatch for tooling that never touches runtime config (e.g. unit tests).
   skipValidation: process.env.SKIP_ENV_VALIDATION === "1",
 })
+
+/** True only for the real production deployment (not previews, not local `next start`). */
+export const isProductionDeployment = env.VERCEL_ENV === "production"

@@ -1,1 +1,2 @@
-pnpm exec lint-staged
+# Relative paths + chunking keep commands under the Windows cmd.exe length limit (8191).
+pnpm exec lint-staged --relative --max-arg-length 4000

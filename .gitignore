@@ -47,3 +47,6 @@ next-env.d.ts
 /blob-report/
 /playwright/.cache/
 /.claude/settings.local.json
+
+# e-mails captured by MAIL_TRANSPORT=file (tests)
+/.mail-outbox/

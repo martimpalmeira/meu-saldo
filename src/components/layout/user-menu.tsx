@@ -1,8 +1,9 @@
 "use client"
 
-import { LogOut, Settings, UserRound } from "lucide-react"
+import { LogOut, Settings, ShieldCheck } from "lucide-react"
 import Link from "next/link"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { useTransition } from "react"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -13,10 +14,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { signOutAction } from "@/server/actions/security"
 import { ThemeSubMenu } from "./theme-menu"
 
-// Until authentication lands (Fase 1) the menu shows a generic profile.
-export function UserMenu() {
+export type MenuUser = { name: string; email: string; image: string | null }
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/)
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")).toUpperCase()
+}
+
+export function UserMenu({ user }: { user: MenuUser }) {
+  const [pending, startTransition] = useTransition()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -27,18 +36,19 @@ export function UserMenu() {
           aria-label="Abrir menu da conta"
         >
           <Avatar className="size-9">
-            <AvatarFallback className="bg-primary-soft text-primary-soft-foreground">
-              <UserRound aria-hidden className="size-4" />
+            {user.image ? (
+              <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />
+            ) : null}
+            <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-soft-foreground">
+              {initials(user.name) || "?"}
             </AvatarFallback>
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5">
-          <span className="text-sm font-semibold text-foreground">Você</span>
-          <span className="text-xs font-normal text-muted-foreground">
-            Conta ainda não conectada
-          </span>
+          <span className="truncate text-sm font-semibold text-foreground">{user.name}</span>
+          <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -48,12 +58,24 @@ export function UserMenu() {
               Configurações
             </Link>
           </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/configuracoes/seguranca">
+              <ShieldCheck aria-hidden />
+              Segurança
+            </Link>
+          </DropdownMenuItem>
           <ThemeSubMenu />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
+        <DropdownMenuItem
+          disabled={pending}
+          onSelect={(event) => {
+            event.preventDefault()
+            startTransition(() => signOutAction())
+          }}
+        >
           <LogOut aria-hidden />
-          Sair
+          {pending ? "Saindo..." : "Sair"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

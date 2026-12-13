@@ -30,7 +30,7 @@ A especificação completa está em `docs/PROMPT.md` (fonte de verdade). O progr
 src/
   app/
     (marketing)/   landing (/), termos, privacidade
-    (auth)/        login, cadastro, reset, 2FA (Fase 1)
+    (auth)/        entrar, cadastro, esqueci-senha, redefinir-senha, verificar-email, verificacao-2fa
     (app)/         área logada: inicio, transacoes, contas, cartoes, categorias,
                    orcamentos, metas, recorrentes, relatorios, notificacoes, configuracoes, mais
     design/        style guide (só em desenvolvimento)
@@ -43,7 +43,7 @@ src/
     db/           client.ts, index.ts (singleton server-only), schema/, migrations/, seed.ts
     data/         acesso a dados SEMPRE escopado por userId
     actions/ services/ insights/ reports/ auth/
-tests/unit, tests/integration, tests/components, e2e/
+tests/unit, tests/integration (Postgres), tests/components, e2e/
 ```
 
 Rotas da interface em português (`/inicio`, `/transacoes`...).
@@ -66,4 +66,12 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Raio: 8px inputs/botões (`rounded-lg`), 12px cards (`rounded-xl`). Sombras `shadow-soft` e `shadow-lifted`. Fonte Plus Jakarta Sans. Ícones `lucide-react`. Animações 150–250ms com `motion`, respeitando `prefers-reduced-motion`.
 - Botões e inputs com pelo menos 40px de altura. Toda lista vazia usa `<EmptyState>`.
 - Lançamento rápido: `useQuickAdd()` / `<QuickAddButton>`; atalho `N` global (ignorado em campos de texto e diálogos).
-- Cache Components está ativo: dados de sessão/cookies em componentes dentro de `<Suspense>`; não use `Date.now()`/`new Date()` em Server Components fora de contexto dinâmico.
+- Cache Components/PPR estão **desligados** (CSP com nonce exige renderização por requisição). Todas as páginas são dinâmicas.
+
+## Autenticação
+
+- Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.
+- Páginas e actions protegidas: `requireSession()` (`server/auth/session.ts`). O `src/proxy.ts` só faz checagem otimista do cookie + CSP com nonce.
+- Ações de segurança em `server/actions/security.ts`: sessão → rate limit → Zod → só recursos do usuário → auditoria (`recordAuditEvent`).
+- E-mails: `sendEmail({ to, template, data })`; textos em `server/email/messages.ts`. `MAIL_TRANSPORT=console` mostra o link no terminal; `file` grava em `.mail-outbox/` (E2E).
+- Testes de integração usam `meusaldo_test` e o E2E usa `meusaldo_e2e` (Postgres local na 5433), nunca o banco de desenvolvimento.
