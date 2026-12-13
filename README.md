@@ -2,11 +2,27 @@
 
 Gestão financeira pessoal, simples e em português: registre gastos em segundos, planeje o mês com orçamentos, controle cartões e parcelas e alcance suas metas. Roda no navegador e pode ser instalado no celular (PWA).
 
-> Projeto em desenvolvimento por fases. Veja o andamento em [`PROGRESS.md`](PROGRESS.md) e a especificação em [`docs/PROMPT.md`](docs/PROMPT.md).
+| Documento                              | Para quê                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------- |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md)     | Colocar o app no ar (Vercel, Neon, Upstash, Resend, Google), passo a passo      |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Relatório de segurança: cada item do checklist, onde está e qual teste comprova |
+| [`PROGRESS.md`](PROGRESS.md)           | O que foi entregue em cada fase, decisões e pendências                          |
+| [`docs/PROMPT.md`](docs/PROMPT.md)     | Especificação completa (fonte de verdade)                                       |
+| [`CLAUDE.md`](CLAUDE.md)               | Convenções do código, para quem for mexer no projeto                            |
+
+## O que o app faz
+
+- **Lançamentos em segundos:** despesa, receita e transferência com 3 toques (atalho `N` no computador), categorias e subcategorias, etiquetas, busca e filtros.
+- **Contas e cartões:** saldos por conta, faturas calculadas pelo dia de fechamento, compras parceladas e pagamento de fatura.
+- **Recorrências:** salário, aluguel e assinaturas lançados sozinhos todo mês.
+- **Orçamentos e metas:** quanto ainda dá para gastar por dia, alertas em 80% e 100%, regra 50/30/20 e metas com plano mensal.
+- **Início e relatórios:** resumo do mês, próximas contas, gráficos, comparação com períodos anteriores e dicas automáticas. Download em PDF e CSV (Excel em português).
+- **Segurança e privacidade:** confirmação de e-mail, login com Google, verificação em duas etapas, histórico de acessos, exportação de todos os dados e exclusão da conta (LGPD).
+- **App no celular:** instalável (PWA), com tema claro e escuro, acessível (WCAG 2.2 AA) e com página própria para quando falta internet.
 
 ## Tecnologias
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Drizzle ORM · PostgreSQL (Neon) · Better Auth · Vitest · Playwright · pnpm.
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Drizzle ORM · PostgreSQL (Neon) · Better Auth · Upstash Redis · Resend · Recharts · react-pdf · Serwist (PWA) · Vitest · Playwright · pnpm. Hospedagem na Vercel.
 
 ## Como rodar localmente
 
@@ -62,6 +78,7 @@ Acesse http://localhost:3000. O guia visual (cores, tipografia e componentes) fi
 | `pnpm format`               | Formata o código (Prettier)                                                                                                           |
 | `pnpm typecheck`            | Verifica os tipos (TypeScript)                                                                                                        |
 | `pnpm test`                 | Testes unitários e de componentes (Vitest)                                                                                            |
+| `pnpm test:coverage`        | Todos os testes do Vitest com cobertura (mínimo de 80% nas regras de negócio). Precisa do Postgres do Docker                          |
 | `pnpm test:integration`     | Testes com banco de verdade (autenticação, isolamento). Precisa do `docker compose up -d` (Postgres na porta 5433)                    |
 | `pnpm test:e2e`             | Ponta a ponta (Playwright). Rode `pnpm build` antes, com o `docker compose up -d`; na 1ª vez, `pnpm exec playwright install chromium` |
 | `pnpm db:generate`          | Gera uma migração a partir do schema                                                                                                  |
@@ -71,18 +88,19 @@ Acesse http://localhost:3000. O guia visual (cores, tipografia e componentes) fi
 
 ## O que o dono do projeto precisa providenciar
 
-Cada item será pedido na fase em que for necessário.
+Para desenvolver, os itens já estão prontos. Para publicar, siga o [`docs/DEPLOY.md`](docs/DEPLOY.md), que usa versões **de produção** separadas de cada item.
 
-| Item                         | Quando         | Como                                                                                                                            |
-| ---------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Repositório no **GitHub**    | Agora          | Crie um repositório privado e envie o código (`git remote add origin ...` e `git push -u origin main`).                         |
-| Banco **Neon**               | Agora (Fase 0) | Crie em [neon.tech](https://neon.tech) ou pela integração da Vercel. Use uma branch para desenvolvimento e outra para produção. |
-| `BETTER_AUTH_SECRET`         | Fase 1         | Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.                                      |
-| Conta **Resend** (API key)   | Fase 1         | [resend.com](https://resend.com). Em produção, verifique um domínio.                                                            |
-| Credenciais **Google OAuth** | Fase 1         | Veja "Login com o Google" abaixo.                                                                                               |
-| Banco **Upstash Redis**      | Fase 1         | [upstash.com](https://upstash.com) ou integração da Vercel.                                                                     |
-| `CRON_SECRET`                | Fase 4         | Mesmo comando do `BETTER_AUTH_SECRET`.                                                                                          |
-| Conta na **Vercel**          | Fase 10        | [vercel.com](https://vercel.com), conectada ao GitHub.                                                                          |
+| Item                                   | Situação (13/12/2026)            | Como                                                                                                                               |
+| -------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Repositório no **GitHub**              | ✅ Criado                        | Envie as novidades com `git push origin main`.                                                                                     |
+| Banco **Neon**                         | ✅ Desenvolvimento · ⏳ produção | Uma branch `production` separada (DEPLOY, passo 2).                                                                                |
+| **Upstash Redis**                      | ✅ Desenvolvimento · ⏳ produção | Um banco separado para produção (DEPLOY, passo 3).                                                                                 |
+| **Google OAuth**                       | ✅ Desenvolvimento · ⏳ produção | Endereços de produção e publicação da tela de consentimento (DEPLOY, passo 8).                                                     |
+| `BETTER_AUTH_SECRET` e `CRON_SECRET`   | ⏳ Gerar para produção           | Comando no DEPLOY, passo 4. Nunca reuse os de desenvolvimento.                                                                     |
+| Conta **Vercel**                       | ⏳                               | [vercel.com](https://vercel.com), entrando com o GitHub (DEPLOY, passo 5).                                                         |
+| Conta **Resend**                       | ⏳                               | [resend.com](https://resend.com): a chave basta para testar sozinho; para enviar a todos, verifique um domínio (DEPLOY, passo 12). |
+| **Domínio**                            | ⏳                               | Ex.: `.com.br` no [Registro.br](https://registro.br) (DEPLOY, passo 11).                                                           |
+| Responsável e e-mail de contato (LGPD) | ⏳                               | `NEXT_PUBLIC_LEGAL_NAME` e `NEXT_PUBLIC_CONTACT_EMAIL`, que aparecem nos Termos e na Política de Privacidade.                      |
 
 ## Login com o Google
 
@@ -100,6 +118,15 @@ Se alguém já tiver criado conta com o mesmo e-mail usando senha, o Google é v
 - Senhas com pelo menos 8 caracteres, checadas contra vazamentos conhecidos (Have I Been Pwned, sem enviar a senha), guardadas com scrypt.
 - Confirmação de e-mail obrigatória; links de confirmação e de nova senha valem 1 hora.
 - Verificação em duas etapas (app autenticador) com 10 códigos de backup. Ela protege a entrada com **e-mail e senha**; quem entra com o Google é protegido pela verificação da própria conta Google.
-- Limite de tentativas por IP em login, cadastro, recuperação de senha e 2FA.
+- Limite de tentativas em login, cadastro, recuperação de senha, 2FA, e-mails e exportações.
+- Cada pessoa só enxerga os próprios dados: o servidor sempre usa o usuário da sessão, e o banco recusa vínculos entre contas de pessoas diferentes. Testes automáticos conferem isso em todas as ações.
 - Lista de aparelhos conectados (com opção de encerrar) e histórico de segurança em **Configurações > Segurança**; aviso por e-mail em acesso de aparelho novo, troca de senha e desativação do 2FA.
-- Cabeçalhos de segurança e Content Security Policy com nonce em todas as páginas.
+- Cabeçalhos de segurança e Content Security Policy com nonce em todas as páginas; dados financeiros nunca ficam guardados no aparelho.
+
+Relatório completo: [`docs/SECURITY.md`](docs/SECURITY.md).
+
+## Qualidade
+
+- **Testes:** unitários e de componentes (Vitest), integração com Postgres de verdade (autorização, isolamento entre usuários, relatórios, exportações) e ponta a ponta no Chrome do computador e do celular (Playwright): cadastro → onboarding → primeira despesa; cartão parcelado → pagar fatura; orçamento → alerta; 2FA; PDF; acessibilidade (axe) e PWA.
+- **Cobertura:** mínimo de 80% nas regras de negócio, conferido no CI.
+- **CI:** cada push roda lint, formatação, tipos, todos os testes com cobertura, build e E2E (`.github/workflows/ci.yml`). O Dependabot propõe atualizações toda semana.

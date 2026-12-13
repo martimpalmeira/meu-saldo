@@ -119,6 +119,15 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Testes de qualidade: `e2e/a11y.spec.ts` (axe sem problemas sérios/críticos + console sem erros/avisos/CSP, temas claro e escuro), `e2e/keyboard.spec.ts` (foco visível) e `e2e/pwa.spec.ts`. Página nova? Acrescente-a à lista do `a11y.spec.ts`.
 - Lighthouse: o MCP falha no Windows (EPERM na pasta temporária); abra o Chromium do Playwright com `--remote-debugging-port` e rode `pnpm dlx lighthouse@12 <url> --port=<porta>` contra o build de produção.
 
+## Hardening e deploy (Fase 10 em diante)
+
+- Segurança: `docs/SECURITY.md` é o relatório vivo. Mudou algo de autenticação, autorização, cabeçalhos, logs ou dados pessoais? Atualize-o.
+- `tests/integration/actions-guard.test.ts` percorre **todas** as Server Actions exportadas (sem sessão → recusa; entrada malformada → erro em pt-BR e nada gravado). Action sem entrada nenhuma? Acrescente-a a `NO_INPUT`. Arquivo novo em `server/actions/`? Acrescente-o a `MODULES`.
+- Mensagens de validação: `lib/zod-messages.ts` (mapa global em pt-BR, carregado por `server/actions/result.ts` e `lib/zod-client-config.ts`). Nunca deixe texto padrão do Zod chegar à tela.
+- Cobertura: `pnpm test:coverage` (precisa do Postgres do Docker), com limites em `vitest.config.mts`; o CI roda esse comando.
+- Deploy: `docs/DEPLOY.md`. `vercel.json` (região `gru1`, `buildCommand: pnpm vercel-build`, cron) e `scripts/vercel-build.mjs` (migra em produção; previews só com `MIGRATE_ON_PREVIEW=1`). `drizzle.config.ts` prefere `DATABASE_URL_UNPOOLED`. Em produção, `lib/env.ts` exige HTTPS e `CRON_SECRET` (`productionConfigProblems`).
+- E2E: para achar texto use papéis (`getByRole`) ou `getByText(...).filter({ visible: true })`. O streaming deixa cópias escondidas por um instante. Em fluxos de várias etapas, espere o título de cada etapa antes de clicar.
+
 ## Autenticação
 
 - Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.

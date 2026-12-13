@@ -82,3 +82,29 @@ export const env = createEnv({
 
 /** True only for the real production deployment (not previews, not local `next start`). */
 export const isProductionDeployment = env.VERCEL_ENV === "production"
+
+/**
+ * Settings whose mistakes are silent, checked when the production deployment builds and starts:
+ * an http:// address would drop the `Secure` flag from the session cookie, and without
+ * CRON_SECRET the daily job would be refused every day without anyone noticing.
+ */
+export function productionConfigProblems(config: {
+  NEXT_PUBLIC_APP_URL: string
+  BETTER_AUTH_URL?: string | undefined
+  CRON_SECRET?: string | undefined
+}): string[] {
+  const problems: string[] = []
+  for (const key of ["NEXT_PUBLIC_APP_URL", "BETTER_AUTH_URL"] as const) {
+    const value = config[key]
+    if (value && !value.startsWith("https://")) problems.push(`${key} precisa começar com https://`)
+  }
+  if (!config.CRON_SECRET) problems.push("CRON_SECRET não definido (o job diário seria recusado)")
+  return problems
+}
+
+if (isProductionDeployment && process.env.SKIP_ENV_VALIDATION !== "1") {
+  const problems = productionConfigProblems(env)
+  if (problems.length) {
+    throw new Error(`Configuração de produção incompleta:\n- ${problems.join("\n- ")}`)
+  }
+}

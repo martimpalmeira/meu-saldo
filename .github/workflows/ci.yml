@@ -61,11 +61,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Testes unitários e de componentes
-        run: pnpm test
-
-      - name: Testes de integração (Postgres)
-        run: pnpm test:integration
+      # Unit, component and integration tests in one run, with the coverage thresholds.
+      - name: Testes e cobertura (unidade, componentes, integração)
+        run: pnpm test:coverage
 
       - name: Build
         run: pnpm build

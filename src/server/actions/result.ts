@@ -2,6 +2,8 @@ import { APIError } from "better-auth/api"
 import type { z } from "zod"
 import { authErrorMessage, GENERIC_ERROR } from "@/lib/auth-errors"
 import { UserFacingError } from "@/server/errors"
+// Side effect: pt-BR messages for validation problems without a message of their own.
+import "@/lib/zod-messages"
 
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }

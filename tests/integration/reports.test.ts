@@ -190,6 +190,16 @@ describe("reports with the demo user (spec 8)", () => {
     }
   })
 
+  it("a period that has not started yet: no days covered, only what is already scheduled", async () => {
+    const future: ReportPeriod = { kind: "month", month: addMonths(month, 2) }
+    const report = await getReport(userId, future, today)
+    // No day of it has passed: no "which weekday you spend most" tip from scheduled rows.
+    expect(report.insights.map((i) => i.id)).not.toContain("weekday")
+    // Installments and recurrences already exist for that month; nothing else does.
+    for (const c of report.categories) expect(c.totalCents).toBeGreaterThan(0n)
+    expect(report.topExpenses.every((t) => t.date > today)).toBe(true)
+  })
+
   it("never shows another user's data", async () => {
     const other = await createVerifiedUser("Bruno")
     const report = await getReport(other.session.user.id, { kind: "month", month }, today)

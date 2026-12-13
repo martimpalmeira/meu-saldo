@@ -35,10 +35,37 @@ export default defineConfig({
   },
   test: {
     env: { SKIP_ENV_VALIDATION: "1" },
+    // `pnpm test:coverage` runs every project (needs Postgres) and fails below these numbers.
     coverage: {
       provider: "v8",
       include: ["src/lib/**", "src/server/**"],
-      exclude: ["src/server/db/migrations/**", "src/lib/env.ts"],
+      exclude: [
+        "src/server/db/migrations/**",
+        "src/lib/env.ts",
+        // Browser-only modules, exercised by the E2E suite (Playwright), not by Vitest.
+        "src/lib/pwa/install-store.ts",
+        "src/lib/auth-client.ts",
+        "src/lib/zod-client-config.ts",
+        // CLI entry point; the seed itself (services/demo-user.ts) is covered.
+        "src/server/db/seed.ts",
+      ],
+      reporter: ["text-summary", "html", "json-summary"],
+      // Spec 12, Fase 10: business rules >= 80%.
+      thresholds: {
+        lines: 85,
+        statements: 85,
+        functions: 85,
+        branches: 80,
+        "src/lib/**": { lines: 85, statements: 85, functions: 85, branches: 80 },
+        "src/server/{data,insights,services}/**": {
+          lines: 90,
+          statements: 90,
+          functions: 90,
+          branches: 80,
+        },
+        // The uncovered branches left here are defensive `??` fallbacks for impossible rows.
+        "src/server/reports/**": { lines: 90, statements: 90, functions: 90, branches: 75 },
+      },
     },
     projects: [
       {

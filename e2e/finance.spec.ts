@@ -56,13 +56,18 @@ test.describe("onboarding, accounts and categories", () => {
     await page.goto("/onboarding")
     await expect(page).toHaveURL(/\/inicio$/)
 
-    // Account and categories are ready.
+    // Account and categories are ready. (`visible: true`: while a page streams in, React keeps a
+    // hidden copy of the content for a moment, and getByText also counts hidden elements.)
     await page.goto("/contas")
-    await expect(page.getByText("Banco Principal")).toBeVisible()
+    await expect(page.getByText("Banco Principal").filter({ visible: true })).toBeVisible()
     await page.goto("/categorias")
-    await expect(page.getByText("Alimentação", { exact: true })).toBeVisible()
-    await expect(page.getByText("Restaurantes", { exact: true })).toBeVisible()
-    await expect(page.getByText("Categorias arquivadas (1)")).toBeVisible()
+    const visibleText = (text: string) =>
+      page.getByText(text, { exact: true }).filter({ visible: true })
+    await expect(visibleText("Alimentação")).toBeVisible()
+    await expect(visibleText("Restaurantes")).toBeVisible()
+    await expect(
+      page.getByText("Categorias arquivadas (1)").filter({ visible: true }),
+    ).toBeVisible()
   })
 
   test("creates, edits, archives and deletes accounts", async ({ page }) => {

@@ -14,7 +14,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 7: Dashboard e relatórios** (2026-12-13)
 - [x] **Fase 8: Exportações** (2026-12-13)
 - [x] **Fase 9: PWA, polimento e acessibilidade** (2026-12-13)
-- [ ] Fase 10: Hardening, testes finais e deploy
+- [ ] **Fase 10: Hardening, testes finais e deploy** (código e documentação prontos em 2026-12-13; falta publicar, o que depende das contas do dono do projeto: ver `docs/DEPLOY.md`)
 
 ### Fase 0: o que foi entregue
 
@@ -131,6 +131,19 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Lighthouse (celular, build de produção local)**: landing com Desempenho 96–98, Acessibilidade 100, Boas práticas 100, SEO 100; LCP de 2,3 a 2,8 s (varia entre rodadas na simulação de 4G lento); CLS 0. `/entrar` 97/100/100/100 e `/termos` 99/100/100/100. Para baixar o LCP, a fonte passou a pré-carregar só o subconjunto `latin`, que já cobre o português. Também entraram `robots.txt` e `sitemap.xml`.
 - Testes: 247 unitários/componentes, 134 de integração (retenção dos registros de segurança) e 54 E2E. Os E2E novos cobrem: PWA (manifest, ícones, splash, service worker ativo, cache só com arquivos estáticos, página offline com a rede desligada e o convite de instalação no iPhone); axe + console em 23 páginas × 2 temas; teclado; e links de Termos e Privacidade na landing e no cadastro. Tudo no desktop e no celular.
 
+### Fase 10: o que foi entregue
+
+- **Revisão de segurança** item a item do checklist da seção 9, com o relatório em [`docs/SECURITY.md`](docs/SECURITY.md): como cada item está resolvido, onde fica no código, qual teste comprova, riscos aceitos e o que fazer antes de produção. Varredura do repositório e de **todo o histórico do git** atrás de segredos: nada encontrado.
+- **Autorização testada em todas as 60 Server Actions** (`actions-guard.test.ts`). O teste percorre o que cada arquivo exporta, então uma action nova entra sozinha: sem sessão → recusada; entrada malformada → erro em pt-BR e nada gravado no banco.
+- **Achado e corrigido pela revisão:** campos sem mensagem própria devolviam o texto padrão do Zod, em inglês (ex.: "Invalid input: expected string, received undefined" ao excluir a conta). Agora um mapa global (`lib/zod-messages.ts`) traduz todo erro de validação para um português amigável, no servidor e nos formulários. As mensagens escritas nos schemas continuam valendo.
+- **Configuração de produção que falha cedo:** o build de produção para se o endereço não for `https://` (o cookie de sessão perderia o `Secure`) ou se faltar o `CRON_SECRET` (o job diário seria recusado sem ninguém perceber).
+- **Rotas de download testadas** (401 sem sessão, 429 depois do limite, cabeçalhos `private, no-store`), além do rate limit com Upstash (janela deslizante) e da recusa de rodar em produção sem ele.
+- **Cobertura:** 94,9% das linhas, 92,5% das instruções, 94,5% das funções e 82,9% dos desvios (unidade + componentes + integração). Limites mínimos configurados no Vitest (80% nas regras de negócio) e o CI passou a rodar `pnpm test:coverage`.
+- **E2E de todos os fluxos da spec:** jornada completa nova (landing → cadastro → e-mail → onboarding → primeira despesa → Início), compra parcelada → pagar fatura, orçamento → alerta, 2FA → login com 2FA, PDF. Ao todo, 56 testes no desktop e no celular.
+- **Pronto para a Vercel:** `vercel.json` com região **São Paulo** (`gru1`, perto do banco do Neon), build que aplica as migrações em produção (`scripts/vercel-build.mjs`, usando a conexão direta do Neon) e cron diário. Previews só migram com `MIGRATE_ON_PREVIEW=1`.
+- **Documentação:** [`docs/DEPLOY.md`](docs/DEPLOY.md) (passo a passo para não especialistas, em duas etapas: primeiro em `*.vercel.app`, depois com domínio; inclui problemas comuns) e `README.md` final (funcionalidades, qualidade, situação de cada item que o dono precisa providenciar).
+- Testes: 397 no Vitest (unidade, componentes e integração) e 56 E2E.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -233,6 +246,14 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Zod com `jitless` no navegador | O Zod testa `eval`, que a CSP bloqueia; nos formulários pequenos não há diferença de velocidade. |
 | 2026-12-13 | Fonte com subconjunto `latin` só | O português (incluindo "−", "›" e "€") cabe nele; pré-carregar um arquivo em vez de dois baixou o LCP. |
 | 2026-12-13 | Botão destrutivo sólido no tema claro (texto branco no vermelho); suave no escuro | O tom suave do shadcn no claro ficava em 4,3:1, abaixo do AA. |
+| 2026-12-13 | Mensagens de validação em pt-BR por um mapa global do Zod (`customError`) | Garante que nenhum texto em inglês chegue à tela, mesmo em campos sem mensagem própria. |
+| 2026-12-13 | Teste de autorização genérico, que percorre todas as Server Actions exportadas | Uma action nova fica protegida pelo teste sem ninguém precisar lembrar de escrevê-lo. |
+| 2026-12-13 | Build de produção falha sem HTTPS ou sem `CRON_SECRET` | Os dois erros seriam silenciosos (cookie sem `Secure`; job diário recusado). |
+| 2026-12-13 | Migrações no build de produção (`scripts/vercel-build.mjs`); em previews só com `MIGRATE_ON_PREVIEW=1` | Deploy sem passo manual, sem risco de um PR alterar o banco de produção. |
+| 2026-12-13 | Funções da Vercel em `gru1` (São Paulo) | O banco está em `sa-east-1`; no padrão (EUA), cada consulta atravessaria o continente. |
+| 2026-12-13 | Cobertura com limites por pasta: 80% de desvios nas regras de negócio, 75% em `server/reports` | Os desvios que sobram em relatórios são `??` defensivos para linhas impossíveis; testá-los exigiria dados forjados. |
+| 2026-12-13 | Alerta moderado do esbuild (via `drizzle-kit`) aceito | Só em desenvolvimento, e só afeta o modo `serve`, que não é usado; o `overrides` do pnpm 11 não foi aplicado sem refazer o lockfile inteiro. |
+| 2026-12-13 | Em E2E, textos procurados com `getByText` usam `.filter({ visible: true })` (ou buscas por papel) | Durante o streaming, o React mantém por um instante uma cópia escondida do conteúdo, e `getByText` também conta elementos escondidos. |
 
 ## Pendências
 
@@ -249,6 +270,8 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] **Dono do projeto (antes de produção):** preencher `NEXT_PUBLIC_LEGAL_NAME` (quem responde pelo app) e `NEXT_PUBLIC_CONTACT_EMAIL` (e-mail para pedidos de dados) e, de preferência, pedir a um advogado que revise os Termos e a Política de Privacidade.
 - [ ] Testar a instalação num iPhone e num Android de verdade depois do deploy (aqui foi testado no Chromium com a rede desligada; o Safari do iOS não roda no Playwright no Windows).
 - [ ] Rodar o Lighthouse de novo no domínio de produção (com HTTPS e CDN da Vercel, os números costumam melhorar).
+- [ ] **Dono do projeto: publicar** seguindo o [`docs/DEPLOY.md`](docs/DEPLOY.md): enviar os commits ao GitHub (`git push`), criar a conta na Vercel, a branch `production` no Neon e o Redis de produção, gerar os segredos de produção e cadastrar as variáveis. A Etapa 2 (domínio + Resend) libera os e-mails para todos.
+- [ ] Depois do primeiro deploy: conferir o CI verde no GitHub e rodar o checklist do passo 10 do DEPLOY no celular e no computador.
 
 - [x] Repositório no GitHub criado (`origin`, 2026-12-13).
 - [x] Início: "faturas abertas" e "próximas contas" (Fase 7).
