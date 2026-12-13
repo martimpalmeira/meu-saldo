@@ -18,23 +18,33 @@ import {
 import { alias } from "drizzle-orm/pg-core"
 import { v7 as uuidv7 } from "uuid"
 import type { IsoDate } from "@/lib/dates"
+import { installmentDate, invoiceForPurchase } from "@/lib/invoice"
+import { splitInstallments } from "@/lib/money"
 import { periodRange, type TransactionFilters } from "@/lib/transaction-filters"
-import type { TransactionInput } from "@/lib/validators/transactions"
+import type { InstallmentScope, TransactionInput } from "@/lib/validators/transactions"
 import { db } from "@/server/db"
-import { category, financialAccount, transaction } from "@/server/db/schema"
+import { category, creditCard, financialAccount, transaction } from "@/server/db/schema"
 import type { CategoryKind, TransactionStatus } from "@/server/db/schema/finance"
 import { NotFoundError, UserFacingError } from "@/server/errors"
+import {
+  type Executor,
+  ensureInvoice,
+  invoicesOf,
+  refreshInvoices,
+  requireCard,
+} from "./invoice-core"
 
 /*
- * Transactions (spec 5, 6.2, 7.4). Every query filters by the session's userId and skips
+ * Transactions (spec 5, 6.2, 6.3, 7.4). Every query filters by the session's userId and skips
  * soft-deleted rows. A transfer is two rows sharing transferGroupId: the "out" row on the
  * source account and the "in" row on the destination; both are always changed together.
+ * Card purchases point to an invoice; an installment purchase is one row per installment
+ * (sharing installmentGroupId), each in the following invoice. Invoice payments are transfers
+ * whose "in" leg is on the card.
  */
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-type Executor = Tx | typeof db
-
 export type TransactionRow = typeof transaction.$inferSelect
+type NewRow = typeof transaction.$inferInsert
 
 /** How long deleted rows stay restorable before being purged. */
 const UNDO_RETENTION = sql`interval '1 day'`
@@ -44,6 +54,8 @@ const signed = sql<string>`CASE WHEN ${transaction.direction} = 'in' THEN ${tran
 function alive(userId: string) {
   return and(eq(transaction.userId, userId), isNull(transaction.deletedAt))
 }
+
+const notNull = <T>(v: T | null): v is T => v !== null
 
 /* ------------------------------------------------------------------ validation helpers */
 
@@ -87,8 +99,14 @@ async function requireCategory(
   }
 }
 
-/** Rows to insert for an input. Transfers produce the "out" and the "in" leg. */
-function rowsFor(userId: string, input: TransactionInput) {
+const cardOf = (input: TransactionInput) => (input.type === "expense" ? input.creditCardId : null)
+
+/**
+ * Rows to insert for an input. Transfers produce the "out" and the "in" leg; card purchases
+ * one row per installment, each in its invoice (created when missing). Card purchases are
+ * always "paid": they only weigh on an account when the invoice is paid.
+ */
+async function rowsFor(ex: Executor, userId: string, input: TransactionInput): Promise<NewRow[]> {
   const base = {
     userId,
     amountCents: input.amountCents,
@@ -104,40 +122,71 @@ function rowsFor(userId: string, input: TransactionInput) {
     return [
       {
         ...base,
-        type: "transfer" as const,
-        direction: "out" as const,
+        type: "transfer",
+        direction: "out",
         accountId: input.fromAccountId,
         transferGroupId,
       },
       {
         ...base,
-        type: "transfer" as const,
-        direction: "in" as const,
+        type: "transfer",
+        direction: "in",
         accountId: input.toAccountId,
         transferGroupId,
       },
     ]
   }
+  const cardId = cardOf(input)
+  if (input.type === "expense" && cardId) {
+    const card = await requireCard(ex, userId, cardId, true)
+    const count = input.installments
+    const amounts = splitInstallments(input.amountCents, count)
+    const installmentGroupId = count > 1 ? uuidv7() : null
+    const rows: NewRow[] = []
+    for (let i = 0; i < count; i++) {
+      const invoice = await ensureInvoice(
+        ex,
+        userId,
+        card.id,
+        invoiceForPurchase(card, input.date, i),
+      )
+      rows.push({
+        ...base,
+        type: "expense",
+        direction: "out",
+        amountCents: amounts[i]!,
+        date: installmentDate(input.date, i),
+        reportDate: invoice.dueDate,
+        status: "paid",
+        categoryId: input.categoryId,
+        creditCardId: card.id,
+        invoiceId: invoice.id,
+        installmentGroupId,
+        installmentNumber: installmentGroupId ? i + 1 : null,
+        installmentTotal: installmentGroupId ? count : null,
+      })
+    }
+    return rows
+  }
   return [
     {
       ...base,
       type: input.type,
-      direction: input.type === "income" ? ("in" as const) : ("out" as const),
+      direction: input.type === "income" ? "in" : "out",
       categoryId: input.categoryId,
-      accountId: input.accountId,
+      accountId: input.accountId!,
     },
   ]
 }
+
+type CurrentRefs = { accountIds: Set<string>; cardIds: Set<string>; categoryId: string | null }
 
 /** Validates references of an input; ids equal to `current` may stay even if archived. */
 async function validateRefs(
   ex: Executor,
   userId: string,
   input: TransactionInput,
-  current: { accountIds: Set<string>; categoryId: string | null } = {
-    accountIds: new Set(),
-    categoryId: null,
-  },
+  current: CurrentRefs = { accountIds: new Set(), cardIds: new Set(), categoryId: null },
 ) {
   if (input.type === "transfer") {
     await requireAccount(
@@ -149,7 +198,9 @@ async function validateRefs(
     await requireAccount(ex, userId, input.toAccountId, current.accountIds.has(input.toAccountId))
     return
   }
-  await requireAccount(ex, userId, input.accountId, current.accountIds.has(input.accountId))
+  const cardId = cardOf(input)
+  if (cardId) await requireCard(ex, userId, cardId, current.cardIds.has(cardId))
+  else await requireAccount(ex, userId, input.accountId!, current.accountIds.has(input.accountId!))
   await requireCategory(
     ex,
     userId,
@@ -183,13 +234,47 @@ async function expandIds(ex: Executor, userId: string, ids: string[], deleted = 
     .select({ id: transaction.id, transferGroupId: transaction.transferGroupId })
     .from(transaction)
     .where(and(own, inArray(transaction.id, ids)))
-  const groups = rows.map((r) => r.transferGroupId).filter((g): g is string => g !== null)
+  const groups = rows.map((r) => r.transferGroupId).filter(notNull)
   if (groups.length === 0) return rows.map((r) => r.id)
   const legs = await ex
     .select({ id: transaction.id })
     .from(transaction)
     .where(and(own, inArray(transaction.transferGroupId, groups)))
   return [...new Set([...rows.map((r) => r.id), ...legs.map((r) => r.id)])]
+}
+
+/** Live installments of the same purchase within the scope ("this", "this and next", "all"). */
+async function installmentsInScope(
+  ex: Executor,
+  userId: string,
+  ids: string[],
+  scope: InstallmentScope,
+) {
+  if (scope === "single") return ids
+  const rows = await ex
+    .select({
+      id: transaction.id,
+      groupId: transaction.installmentGroupId,
+      number: transaction.installmentNumber,
+    })
+    .from(transaction)
+    .where(and(alive(userId), inArray(transaction.id, ids)))
+  const result = new Set(ids)
+  for (const r of rows) {
+    if (!r.groupId) continue
+    const siblings = await ex
+      .select({ id: transaction.id })
+      .from(transaction)
+      .where(
+        and(
+          alive(userId),
+          eq(transaction.installmentGroupId, r.groupId),
+          scope === "following" ? gte(transaction.installmentNumber, r.number!) : undefined,
+        ),
+      )
+    for (const s of siblings) result.add(s.id)
+  }
+  return [...result]
 }
 
 /** Removes for good the rows deleted more than a day ago (undo window is over). */
@@ -210,87 +295,178 @@ export async function purgeDeleted(ex: Executor, userId: string) {
 export async function createTransaction(userId: string, input: TransactionInput) {
   return db.transaction(async (tx) => {
     await validateRefs(tx, userId, input)
-    const rows = await tx.insert(transaction).values(rowsFor(userId, input)).returning()
+    const rows = await tx
+      .insert(transaction)
+      .values(await rowsFor(tx, userId, input))
+      .returning()
+    await refreshInvoices(tx, userId, rows.map((r) => r.invoiceId).filter(notNull))
     return rows
   })
 }
 
+const PAYMENT_LOCKED =
+  "Esse lançamento é um pagamento de fatura. Para mudar, exclua e pague de novo na tela do cartão."
+
 /**
- * Updates a transaction (both legs of a transfer). Changing to or from a transfer replaces the
- * rows, since the number of rows changes.
+ * Updates a transaction (both legs of a transfer). When the shape changes (to or from a
+ * transfer, between account and card, or the number of installments) the rows are replaced.
+ * Installments are edited in place within `scope`: amount (of each installment), description,
+ * category, notes and tags go to every installment in the scope; a new date only to this one.
  */
-export async function updateTransaction(userId: string, id: string, input: TransactionInput) {
+export async function updateTransaction(
+  userId: string,
+  id: string,
+  input: TransactionInput,
+  scope: InstallmentScope = "single",
+) {
   return db.transaction(async (tx) => {
     const group = await loadGroup(tx, userId, id)
-    const first = group[0]!
+    const first = group.find((r) => r.id === id) ?? group[0]!
+    if (first.type === "transfer" && group.some((r) => r.creditCardId)) {
+      throw new UserFacingError(PAYMENT_LOCKED)
+    }
     await validateRefs(tx, userId, input, {
-      accountIds: new Set(group.map((r) => r.accountId).filter((a): a is string => a !== null)),
+      accountIds: new Set(group.map((r) => r.accountId).filter(notNull)),
+      cardIds: new Set(group.map((r) => r.creditCardId).filter(notNull)),
       categoryId: first.categoryId,
     })
+    const touched = new Set(group.map((r) => r.invoiceId).filter(notNull))
 
-    const wasTransfer = first.type === "transfer"
-    const isTransfer = input.type === "transfer"
-    if (wasTransfer !== isTransfer) {
-      await tx.delete(transaction).where(
-        and(
-          eq(transaction.userId, userId),
-          inArray(
-            transaction.id,
-            group.map((r) => r.id),
+    let rows: TransactionRow[]
+    if (first.installmentGroupId) {
+      rows = await updateInstallments(tx, userId, first, input, scope)
+    } else {
+      const wasTransfer = first.type === "transfer"
+      const isTransfer = input.type === "transfer"
+      const wasCard = first.creditCardId !== null
+      const newCard = cardOf(input)
+      const reshape =
+        wasTransfer !== isTransfer ||
+        wasCard ||
+        newCard !== null ||
+        (input.type === "expense" && input.installments > 1)
+      if (reshape) {
+        await tx.delete(transaction).where(
+          and(
+            eq(transaction.userId, userId),
+            inArray(
+              transaction.id,
+              group.map((r) => r.id),
+            ),
           ),
-        ),
-      )
-      return tx.insert(transaction).values(rowsFor(userId, input)).returning()
-    }
-
-    const common = {
-      amountCents: input.amountCents,
-      date: input.date,
-      reportDate: input.date,
-      description: input.description,
-      notes: input.notes,
-      status: input.status,
-      tags: input.tags,
-    }
-    if (input.type === "transfer") {
-      const updated: TransactionRow[] = []
-      for (const leg of group) {
-        const [row] = await tx
-          .update(transaction)
-          .set({
-            ...common,
-            accountId: leg.direction === "out" ? input.fromAccountId : input.toAccountId,
-          })
-          .where(and(eq(transaction.userId, userId), eq(transaction.id, leg.id)))
+        )
+        rows = await tx
+          .insert(transaction)
+          .values(await rowsFor(tx, userId, input))
           .returning()
-        updated.push(row!)
+      } else {
+        rows = await updateInPlace(tx, userId, group, input)
       }
-      return updated
     }
-    return tx
-      .update(transaction)
-      .set({
-        ...common,
-        type: input.type,
-        direction: input.type === "income" ? "in" : "out",
-        categoryId: input.categoryId,
-        accountId: input.accountId,
-      })
-      .where(and(eq(transaction.userId, userId), eq(transaction.id, first.id)))
-      .returning()
+    for (const r of rows) if (r.invoiceId) touched.add(r.invoiceId)
+    await refreshInvoices(tx, userId, touched)
+    return rows
   })
 }
 
-/** Soft-deletes (both legs of transfers). Returns the ids, used by "Desfazer". */
-export async function deleteTransactions(userId: string, ids: string[]) {
+async function updateInPlace(
+  tx: Executor,
+  userId: string,
+  group: TransactionRow[],
+  input: TransactionInput,
+) {
+  const common = {
+    amountCents: input.amountCents,
+    date: input.date,
+    reportDate: input.date,
+    description: input.description,
+    notes: input.notes,
+    status: input.status,
+    tags: input.tags,
+  }
+  if (input.type === "transfer") {
+    const updated: TransactionRow[] = []
+    for (const leg of group) {
+      const [row] = await tx
+        .update(transaction)
+        .set({
+          ...common,
+          accountId: leg.direction === "out" ? input.fromAccountId : input.toAccountId,
+        })
+        .where(and(eq(transaction.userId, userId), eq(transaction.id, leg.id)))
+        .returning()
+      updated.push(row!)
+    }
+    return updated
+  }
+  return tx
+    .update(transaction)
+    .set({
+      ...common,
+      type: input.type,
+      direction: input.type === "income" ? "in" : "out",
+      categoryId: input.categoryId,
+      accountId: input.accountId!,
+    })
+    .where(and(eq(transaction.userId, userId), eq(transaction.id, group[0]!.id)))
+    .returning()
+}
+
+async function updateInstallments(
+  tx: Executor,
+  userId: string,
+  row: TransactionRow,
+  input: TransactionInput,
+  scope: InstallmentScope,
+) {
+  if (input.type !== "expense" || cardOf(input) !== row.creditCardId) {
+    throw new UserFacingError(
+      "Numa compra parcelada não dá para mudar o tipo nem o cartão. Exclua a compra e lance de novo.",
+    )
+  }
+  const ids = await installmentsInScope(tx, userId, [row.id], scope)
+  await tx
+    .update(transaction)
+    .set({
+      amountCents: input.amountCents,
+      description: input.description,
+      notes: input.notes,
+      tags: input.tags,
+      categoryId: input.categoryId,
+    })
+    .where(and(alive(userId), inArray(transaction.id, ids)))
+  if (input.date !== row.date) {
+    const card = await requireCard(tx, userId, row.creditCardId!, true)
+    const invoice = await ensureInvoice(tx, userId, card.id, invoiceForPurchase(card, input.date))
+    await tx
+      .update(transaction)
+      .set({ date: input.date, reportDate: invoice.dueDate, invoiceId: invoice.id })
+      .where(and(eq(transaction.userId, userId), eq(transaction.id, row.id)))
+  }
+  return tx
+    .select()
+    .from(transaction)
+    .where(and(alive(userId), inArray(transaction.id, ids)))
+}
+
+/**
+ * Soft-deletes (both legs of transfers; for installments, the ones in `scope`). Returns the
+ * ids, used by "Desfazer".
+ */
+export async function deleteTransactions(
+  userId: string,
+  ids: string[],
+  scope: InstallmentScope = "single",
+) {
   return db.transaction(async (tx) => {
-    const all = await expandIds(tx, userId, ids)
+    const all = await expandIds(tx, userId, await installmentsInScope(tx, userId, ids, scope))
     if (all.length === 0) throw new NotFoundError("Não encontramos esses lançamentos.")
     await purgeDeleted(tx, userId)
     await tx
       .update(transaction)
       .set({ deletedAt: new Date() })
       .where(and(alive(userId), inArray(transaction.id, all)))
+    await refreshInvoices(tx, userId, await invoicesOf(tx, userId, all))
     return all
   })
 }
@@ -305,6 +481,7 @@ export async function restoreTransactions(userId: string, ids: string[]) {
       .update(transaction)
       .set({ deletedAt: null })
       .where(and(eq(transaction.userId, userId), inArray(transaction.id, all)))
+    await refreshInvoices(tx, userId, await invoicesOf(tx, userId, all))
     return all
   })
 }
@@ -317,10 +494,18 @@ export async function setTransactionsStatus(
   await db.transaction(async (tx) => {
     const all = await expandIds(tx, userId, ids)
     if (all.length === 0) throw new NotFoundError("Não encontramos esses lançamentos.")
+    // Card purchases have no status of their own: they are settled by the invoice.
     await tx
       .update(transaction)
       .set({ status })
-      .where(and(alive(userId), inArray(transaction.id, all)))
+      .where(
+        and(
+          alive(userId),
+          inArray(transaction.id, all),
+          or(ne(transaction.type, "expense"), isNull(transaction.creditCardId)),
+        ),
+      )
+    await refreshInvoices(tx, userId, await invoicesOf(tx, userId, all))
   })
 }
 
@@ -364,8 +549,15 @@ function filterConditions(userId: string, filters: TransactionFilters): SQL | un
   if (from) conditions.push(gte(transaction.date, from))
   if (to) conditions.push(lte(transaction.date, to))
   if (filters.type) conditions.push(eq(transaction.type, filters.type))
-  if (filters.accountIds.length > 0) {
-    conditions.push(inArray(transaction.accountId, filters.accountIds))
+  if (filters.accountIds.length > 0 || filters.cardIds.length > 0) {
+    conditions.push(
+      or(
+        filters.accountIds.length > 0
+          ? inArray(transaction.accountId, filters.accountIds)
+          : undefined,
+        filters.cardIds.length > 0 ? inArray(transaction.creditCardId, filters.cardIds) : undefined,
+      ),
+    )
   } else {
     // Without an account filter a transfer shows once (its "out" row).
     conditions.push(or(ne(transaction.type, "transfer"), eq(transaction.direction, "out")))
@@ -409,6 +601,7 @@ function filterConditions(userId: string, filters: TransactionFilters): SQL | un
 const parentCategory = alias(category, "parent_category")
 const otherLeg = alias(transaction, "other_leg")
 const otherAccount = alias(financialAccount, "other_account")
+const otherCard = alias(creditCard, "other_card")
 
 export type TransactionListItem = Awaited<ReturnType<typeof selectList>>[number]
 
@@ -434,6 +627,13 @@ function selectList(where: SQL | undefined, limit: number) {
       accountName: financialAccount.name,
       counterpartAccountId: otherLeg.accountId,
       counterpartAccountName: otherAccount.name,
+      creditCardId: transaction.creditCardId,
+      creditCardName: creditCard.name,
+      counterpartCardName: otherCard.name,
+      invoiceId: transaction.invoiceId,
+      installmentGroupId: transaction.installmentGroupId,
+      installmentNumber: transaction.installmentNumber,
+      installmentTotal: transaction.installmentTotal,
     })
     .from(transaction)
     .leftJoin(
@@ -463,6 +663,14 @@ function selectList(where: SQL | undefined, limit: number) {
     .leftJoin(
       otherAccount,
       and(eq(otherAccount.userId, otherLeg.userId), eq(otherAccount.id, otherLeg.accountId)),
+    )
+    .leftJoin(
+      creditCard,
+      and(eq(creditCard.userId, transaction.userId), eq(creditCard.id, transaction.creditCardId)),
+    )
+    .leftJoin(
+      otherCard,
+      and(eq(otherCard.userId, otherLeg.userId), eq(otherCard.id, otherLeg.creditCardId)),
     )
     .where(where)
     .orderBy(desc(transaction.date), desc(transaction.id))
@@ -510,7 +718,9 @@ export async function listTransactions(
     // Transfers move money between the user's own accounts: they only count when looking at
     // specific accounts.
     const counted =
-      filters.accountIds.length > 0 ? sql`TRUE` : sql`${transaction.type} <> 'transfer'`
+      filters.accountIds.length > 0 || filters.cardIds.length > 0
+        ? sql`TRUE`
+        : sql`${transaction.type} <> 'transfer'`
     const totals = await db
       .select({ date: transaction.date, total: sql<string>`COALESCE(SUM(${signed}), 0)` })
       .from(transaction)
@@ -643,15 +853,20 @@ export async function listDescriptionSuggestions(userId: string, limit = 300) {
   }))
 }
 
-/** Account and category the user used most recently (form defaults). */
+/** Account or card the user used most recently for an expense or income (form defaults). */
 export async function getLastUsed(userId: string) {
   const [row] = await db
-    .select({ accountId: transaction.accountId })
+    .select({ accountId: transaction.accountId, creditCardId: transaction.creditCardId })
     .from(transaction)
     .where(and(alive(userId), ne(transaction.type, "transfer")))
     .orderBy(desc(transaction.createdAt))
     .limit(1)
-  return { accountId: row?.accountId ?? null }
+  return { accountId: row?.accountId ?? null, creditCardId: row?.creditCardId ?? null }
+}
+
+/** Purchases and payments of an invoice, newest first. */
+export function listInvoiceTransactions(userId: string, invoiceId: string) {
+  return selectList(and(alive(userId), eq(transaction.invoiceId, invoiceId)), 1000)
 }
 
 /** Live transactions per category id (for the categories screen). */

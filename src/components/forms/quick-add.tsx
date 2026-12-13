@@ -16,7 +16,12 @@ import {
   type TransactionFormData,
 } from "@/server/actions/transactions"
 
-type OpenOptions = { type?: TransactionKind; accountId?: string; edit?: TransactionDraft }
+type OpenOptions = {
+  type?: TransactionKind
+  accountId?: string
+  cardId?: string
+  edit?: TransactionDraft
+}
 
 type QuickAddContextValue = {
   open: (options?: OpenOptions) => void
@@ -51,6 +56,14 @@ function newDraft(data: TransactionFormData, options: OpenOptions): TransactionD
     active.find((a) => a.id === data.lastAccountId) ??
     active[0]
   const type = options.type ?? "expense"
+  // The card asked for, or the last one used when nothing else was asked for.
+  const activeCards = data.cards.filter((c) => !c.archived)
+  const card =
+    type === "expense"
+      ? (activeCards.find((c) => c.id === options.cardId) ??
+        (options.accountId ? undefined : activeCards.find((c) => c.id === data.lastCardId)) ??
+        (preferred ? undefined : activeCards[0]))
+      : undefined
   return {
     type,
     amountCents: 0n,
@@ -61,6 +74,8 @@ function newDraft(data: TransactionFormData, options: OpenOptions): TransactionD
     status: "paid",
     categoryId: null,
     accountId: preferred?.id ?? null,
+    creditCardId: card?.id ?? null,
+    installments: 1,
     fromAccountId: preferred?.id ?? null,
     toAccountId: active.find((a) => a.id !== preferred?.id)?.id ?? null,
   }
@@ -152,11 +167,16 @@ export function QuickAddButton({
   children = "Novo lançamento",
   kind,
   accountId,
+  cardId,
   ...props
-}: React.ComponentProps<typeof Button> & { kind?: TransactionKind; accountId?: string }) {
+}: React.ComponentProps<typeof Button> & {
+  kind?: TransactionKind
+  accountId?: string
+  cardId?: string
+}) {
   const { open } = useQuickAdd()
   return (
-    <Button onClick={() => open({ type: kind, accountId })} {...props}>
+    <Button onClick={() => open({ type: kind, accountId, cardId })} {...props}>
       <Plus aria-hidden data-icon="inline-start" />
       {children}
     </Button>

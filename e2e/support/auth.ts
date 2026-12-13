@@ -19,7 +19,13 @@ export async function waitForMail(to: string, template: string): Promise<Mail> {
       async () => {
         const files = await readdir(OUTBOX).catch(() => [] as string[])
         for (const f of files.sort().reverse()) {
-          const mail = JSON.parse(await readFile(join(OUTBOX, f), "utf8")) as Mail
+          if (!f.endsWith(".json")) continue
+          let mail: Mail
+          try {
+            mail = JSON.parse(await readFile(join(OUTBOX, f), "utf8")) as Mail
+          } catch {
+            continue // still being written: the next poll reads it
+          }
           if (mail.to === to && mail.template === template) {
             found = mail
             return true

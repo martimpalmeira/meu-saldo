@@ -8,7 +8,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 1: Autenticação e segurança base** (2026-12-12)
 - [x] **Fase 2: Contas, categorias e onboarding** (2026-12-12)
 - [x] **Fase 3: Transações** (2026-12-13)
-- [ ] Fase 4: Cartões, faturas e parcelamento
+- [x] **Fase 4: Cartões, faturas e parcelamento** (2026-12-13)
 - [ ] Fase 5: Recorrências
 - [ ] Fase 6: Orçamentos, metas e notificações
 - [ ] Fase 7: Dashboard e relatórios
@@ -66,6 +66,18 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Categorias:** excluir uma categoria usada pede para qual categoria levar os lançamentos; mesclar também leva os lançamentos.
 - Testes: 207 unitários/componentes (datas, `parseBRL`, parcelas com centavos na 1ª, filtros da URL ida e volta, validações), 69 de integração (saldos conferidos com conta feita à mão, transferências, troca de tipo, desfazer/purga, filtros, paginação sem repetir, **isolamento entre usuários** em dados, actions e banco) e 30 E2E (lançar despesa e ver no Início; filtros sobrevivem à recarga; editar; excluir e desfazer; transferência entre contas), no desktop e no celular.
 
+### Fase 4: o que foi entregue
+
+- Tabela `card_invoice` (migração `0004`), única por cartão e mês, e colunas `invoiceId`, `installmentGroupId`, `installmentNumber` e `installmentTotal` em `transaction`. O banco garante: linha de cartão sempre aponta para uma fatura **do mesmo cartão e do mesmo usuário**; parcelas numeradas de 1 a N (2 ≤ N ≤ 48).
+- **Calendário da fatura** (`lib/invoice.ts`, puro e testado): compra antes do dia de fechamento entra na fatura que fecha no mês; no dia ou depois, na seguinte; dia 31 em mês curto = último dia; virada de ano; vencimento no mesmo mês (fecha 3, vence 10) ou no seguinte (fecha 25, vence 5).
+- **Compra no cartão** pelo lançamento rápido ("Pagou com" lista contas e cartões): à vista ou em até 48x, com prévia "3x de R$ 100,00" e a fatura/vencimento da 1ª parcela. Centavos que sobram vão para a 1ª parcela; cada parcela cai na fatura seguinte, com a data um mês depois. `reportDate` = vencimento da fatura.
+- Editar ou excluir uma parcela pergunta "só esta", "esta e as próximas" ou "todas".
+- **Cartões** (`/cartoes`): fatura atual com situação (aberta/fechada/paga), datas, aviso de fatura fechada com saldo a pagar, barra de limite usado/disponível, criar/editar/arquivar/excluir.
+- **Fatura** (`/cartoes/[id]?fatura=AAAA-MM`): navegação entre faturas, total, pago e falta pagar, compras e pagamentos, **Pagar fatura** (total ou parcial, várias vezes) com "Desfazer". O pagamento é uma transferência conta → cartão: tira da conta, não conta como despesa.
+- Filtro **Cartões** na lista de transações (`cartao` na URL); a linha mostra o cartão e "(2/3)".
+- **Cron diário** `/api/cron/daily` (Vercel Cron, `vercel.json`, protegido por `CRON_SECRET` com comparação em tempo constante): fecha as faturas no dia do fechamento, no fuso de cada usuário. Idempotente.
+- Testes: 220 unitários/componentes (calendário da fatura com bordas, cron), 84 de integração (aceite: R$ 100 em 3x no dia do fechamento cai nas 3 faturas seguintes; pagar reduz a conta; pagamento parcial; limite; escopo das parcelas; troca conta ↔ cartão; cron no fuso do usuário; **isolamento** de cartões, faturas e pagamentos em dados, actions e banco) e 32 E2E (compra parcelada → pagar fatura, desktop e celular).
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -113,18 +125,31 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Descrição opcional; sem descrição a linha mostra o nome da categoria | Mantém o lançamento em 3 interações. |
 | 2026-12-13 | Busca sem acento com a extensão `unaccent` do Postgres | "cafe" encontra "Café"; disponível no Neon e no Postgres local. |
 | 2026-12-13 | Cartão, parcelamento e "repetir" ficam fora do formulário nesta fase | Dependem das faturas (Fase 4) e das regras recorrentes (Fase 5); o modelo já aceita `creditCardId` e `reportDate`. |
+| 2026-12-13 | **Fatura leva o nome do mês do vencimento** (decidido pelo dono) | Como os bancos mostram; bate com o `reportDate`. Fecha 25/03 e vence 05/04 = "Fatura de abril". |
+| 2026-12-13 | **Vários pagamentos por fatura** (decidido pelo dono); sem `paymentTransactionId` | Cada pagamento é uma transferência ligada à fatura; a fatura fica paga quando os pagamentos cobrem o total. Permite pagar em partes. |
+| 2026-12-13 | Totais da fatura não são guardados: soma das compras e dos pagamentos ativos | Nunca ficam desatualizados (excluir, desfazer, editar). O `status` guardado é recalculado a cada mudança e pelo cron. |
+| 2026-12-13 | Limite disponível = limite − o que falta pagar em todas as faturas (abertas, fechadas e futuras) | Spec 6.3; pagamento parcial libera limite na hora. |
+| 2026-12-13 | Mudar o dia de fechamento/vencimento só vale para faturas novas | As existentes já podem estar fechadas ou pagas. |
+| 2026-12-13 | Compra no cartão é sempre "paga" (sem pago/pendente) e só despesa | Quem quita é a fatura. Estorno no cartão fica para depois. |
+| 2026-12-13 | Parcelas: data um mês depois a cada parcela; editar "esta e as próximas/todas" aplica valor (de cada parcela), descrição, categoria, observações e etiquetas; a data só muda na parcela editada; cartão e número de parcelas não mudam (exclua e lance de novo) | Evita recalcular faturas de forma surpreendente. |
+| 2026-12-13 | Pagamento de fatura não é editável no formulário comum, só excluível | Pagar de novo na tela do cartão mantém as checagens (valor máximo, fatura certa). |
+| 2026-12-13 | Pagamento acima do que falta é recusado; a checagem trava a fatura (`FOR UPDATE`) | Dois pagamentos ao mesmo tempo não passam juntos. |
+| 2026-12-13 | E-mail em arquivo (E2E) gravado de forma atômica (arquivo temporário + rename) | Achado no E2E: com mais testes em paralelo, o teste às vezes lia o e-mail pela metade. |
+| 2026-12-13 | Um cron só (`/api/cron/daily`) para todas as tarefas diárias | O plano gratuito da Vercel limita o número de crons; recorrências (Fase 5) entram no mesmo. |
 
 ## Pendências
 
 - [ ] **Dono do projeto (antes de produção):** criar conta no **Resend** e verificar um domínio (`RESEND_API_KEY`, `EMAIL_FROM`). Sem isso, em desenvolvimento os links aparecem no terminal.
-- [ ] **Dono do projeto (antes de produção):** criar um banco **Upstash Redis** (`UPSTASH_REDIS_REST_URL`/`TOKEN`).
+- [x] Banco **Upstash Redis** criado e conectado em desenvolvimento (2026-12-13). **Antes de produção:** cadastrar as mesmas variáveis na Vercel (de preferência um banco separado para produção).
+- [ ] **Dono do projeto (antes de produção):** gerar um `CRON_SECRET` (ex.: `openssl rand -hex 32`) e cadastrar na Vercel.
 - [ ] **Dono do projeto:** no Google Cloud, cadastrar as URIs de produção quando houver domínio e publicar a tela de consentimento.
 - [ ] Upload de foto de perfil (depende de Vercel Blob).
 - [ ] Seed de demonstração para desenvolvimento (usuário com contas, categorias e transações de exemplo).
 - [ ] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
 
-- [ ] **Dono do projeto:** criar o repositório no GitHub e enviar o código (o CI roda em cada PR).
+- [x] Repositório no GitHub criado (`origin`, 2026-12-13).
+- [ ] Início: "faturas abertas" e "próximas contas" (Fase 7).
 - [ ] Saudação por horário ("Boa noite, Ana") e seletor de mês no Início (Fase 7, depende do fuso do usuário).
 - [ ] `pnpm audit`: 1 vulnerabilidade moderada (esbuild antigo dentro do `drizzle-kit`, só em desenvolvimento; nenhuma alta/crítica). Reavaliar quando o drizzle-kit atualizar.
 - [ ] Na página `/design`, o painel claro herda alguns estilos `dark:` quando o app está no tema escuro (limitação do seletor `.dark *`; só afeta essa página de dev).

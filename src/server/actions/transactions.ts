@@ -6,12 +6,14 @@ import { todayInTimeZone } from "@/lib/dates"
 import { parseTransactionFilters } from "@/lib/transaction-filters"
 import { idSchema } from "@/lib/validators/finance"
 import {
+  INSTALLMENT_SCOPES,
   TRANSACTION_STATUS_VALUES,
   transactionIdsSchema,
   transactionInputSchema,
 } from "@/lib/validators/transactions"
 import { listAccounts } from "@/server/data/accounts"
 import { listCategories } from "@/server/data/categories"
+import { listCreditCards } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
 import {
   createTransaction,
@@ -43,10 +45,14 @@ export async function createTransactionAction(input: unknown) {
 
 export async function updateTransactionAction(input: unknown) {
   const result = await runAction(
-    z.object({ id: idSchema, values: transactionInputSchema }),
+    z.object({
+      id: idSchema,
+      values: transactionInputSchema,
+      scope: z.enum(INSTALLMENT_SCOPES).default("single"),
+    }),
     input,
-    async (userId, { id, values }) => {
-      const rows = await updateTransaction(userId, id, values)
+    async (userId, { id, values, scope }) => {
+      const rows = await updateTransaction(userId, id, values, scope)
       return { ids: rows.map((r) => r.id) }
     },
   )
@@ -56,9 +62,11 @@ export async function updateTransactionAction(input: unknown) {
 
 /** Soft-deletes; the returned ids feed the "Desfazer" button. */
 export async function deleteTransactionsAction(input: unknown) {
-  const result = await runAction(transactionIdsSchema, input, async (userId, { ids }) => ({
-    ids: await deleteTransactions(userId, ids),
-  }))
+  const result = await runAction(
+    transactionIdsSchema.extend({ scope: z.enum(INSTALLMENT_SCOPES).default("single") }),
+    input,
+    async (userId, { ids, scope }) => ({ ids: await deleteTransactions(userId, ids, scope) }),
+  )
   if (result.ok) refresh()
   return result
 }
@@ -112,9 +120,10 @@ export async function loadTransactionsPageAction(input: unknown) {
 /** Everything the quick-add form needs, loaded when it opens. */
 export async function getTransactionFormDataAction() {
   return runAction(z.undefined(), undefined, async (userId) => {
-    const [prefs, accounts, categories, suggestions, lastUsed] = await Promise.all([
+    const [prefs, accounts, cards, categories, suggestions, lastUsed] = await Promise.all([
       getPreferences(userId),
       listAccounts(userId, { includeArchived: true }),
+      listCreditCards(userId, { includeArchived: true }),
       listCategories(userId, { includeArchived: true }),
       listDescriptionSuggestions(userId),
       getLastUsed(userId),
@@ -128,6 +137,13 @@ export async function getTransactionFormDataAction() {
         color: a.color,
         archived: a.archivedAt !== null,
       })),
+      cards: cards.map((c) => ({
+        id: c.id,
+        name: c.name,
+        closingDay: c.closingDay,
+        dueDay: c.dueDay,
+        archived: c.archivedAt !== null,
+      })),
       categories: categories.map((c) => ({
         id: c.id,
         name: c.name,
@@ -139,6 +155,7 @@ export async function getTransactionFormDataAction() {
       })),
       suggestions,
       lastAccountId: lastUsed.accountId,
+      lastCardId: lastUsed.creditCardId,
     }
   })
 }

@@ -1,23 +1,28 @@
-import { CreditCard } from "lucide-react"
 import type { Metadata } from "next"
-import { ComingSoon } from "@/components/shared/coming-soon"
-import { EmptyState } from "@/components/shared/empty-state"
+import { CardsView } from "@/components/cards/cards-view"
 import { PageHeader } from "@/components/shared/page-header"
+import { todayInTimeZone } from "@/lib/dates"
+import { requireSession } from "@/server/auth/session"
+import { listAccounts } from "@/server/data/accounts"
+import { getCardOverviews } from "@/server/data/credit-cards"
+import { getPreferences } from "@/server/data/preferences"
 
 export const metadata: Metadata = { title: "Cartões" }
 
-export default function Page() {
+export default async function CartoesPage() {
+  const { user } = await requireSession()
+  const prefs = await getPreferences(user.id)
+  const today = todayInTimeZone(prefs.timezone)
+  const [overviews, accounts] = await Promise.all([
+    getCardOverviews(user.id, today),
+    listAccounts(user.id),
+  ])
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Cartões"
-        description="Faturas, limite disponível e parcelas futuras."
-        actions={<ComingSoon phase="Fase 4" />}
-      />
-      <EmptyState
-        icon={CreditCard}
-        title="Nenhum cartão cadastrado"
-        description="Adicione seu cartão de crédito para acompanhar faturas e parcelamentos."
+      <PageHeader title="Cartões" description="Faturas, limite disponível e parcelas futuras." />
+      <CardsView
+        overviews={overviews}
+        accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
       />
     </div>
   )

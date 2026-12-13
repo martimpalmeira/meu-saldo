@@ -64,6 +64,7 @@ export function TransactionsView({
   initial,
   totals,
   accounts,
+  cards,
   categories,
 }: {
   today: string
@@ -72,6 +73,7 @@ export function TransactionsView({
   initial: Page
   totals: { income: bigint; expense: bigint; result: bigint; count: number }
   accounts: FilterOption[]
+  cards: FilterOption[]
   categories: FilterOption[]
 }) {
   const { apply, pending: navigating } = useFilterNavigation(today)
@@ -109,7 +111,7 @@ export function TransactionsView({
     else groups.push({ date: item.date, items: [item] })
   }
 
-  const byAccount = filters.accountIds.length > 0
+  const byAccount = filters.accountIds.length > 0 || filters.cardIds.length > 0
   const hasFilters = countActiveFilters(filters) > 0 || filters.search !== ""
   const selectedIds = [...selected]
 
@@ -176,6 +178,7 @@ export function TransactionsView({
         filters={filters}
         today={today}
         accounts={accounts}
+        cards={cards}
         categories={categories}
         onNavigate={onNavigate}
       />

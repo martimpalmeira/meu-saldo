@@ -14,6 +14,7 @@ import type { TransactionDraft } from "./transaction-form"
 export function draftFromItem(item: TransactionListItem): TransactionDraft {
   const transferFrom = item.direction === "out" ? item.accountId : item.counterpartAccountId
   const transferTo = item.direction === "out" ? item.counterpartAccountId : item.accountId
+  const isPayment = item.type === "transfer" && isInvoicePayment(item)
   return {
     id: item.id,
     type: item.type,
@@ -25,27 +26,47 @@ export function draftFromItem(item: TransactionListItem): TransactionDraft {
     status: item.status,
     categoryId: item.categoryId,
     accountId: item.accountId,
+    creditCardId: item.type === "transfer" ? null : item.creditCardId,
+    installments: item.installmentTotal ?? 1,
+    installment:
+      item.installmentNumber && item.installmentTotal
+        ? { number: item.installmentNumber, total: item.installmentTotal }
+        : null,
+    paymentLocked: isPayment,
     fromAccountId: item.type === "transfer" ? transferFrom : item.accountId,
     toAccountId: item.type === "transfer" ? transferTo : null,
   }
 }
 
+/** Transfer between an account and a card: an invoice payment. */
+function isInvoicePayment(item: TransactionListItem) {
+  return item.creditCardId !== null || item.counterpartCardName !== null
+}
+
 export function transactionTitle(item: TransactionListItem) {
-  if (item.description) return item.description
+  const suffix = item.installmentNumber
+    ? ` (${item.installmentNumber}/${item.installmentTotal})`
+    : ""
+  if (item.description) return item.description + suffix
+  if (item.type !== "transfer" && suffix) return (item.categoryName ?? "Compra") + suffix
   if (item.type === "transfer") return "Transferência"
   return item.categoryName ?? "Sem categoria"
 }
 
 function subtitle(item: TransactionListItem) {
   if (item.type === "transfer") {
-    const from = item.direction === "out" ? item.accountName : item.counterpartAccountName
-    const to = item.direction === "out" ? item.counterpartAccountName : item.accountName
+    const own = item.accountName ?? item.creditCardName
+    const other = item.counterpartAccountName ?? item.counterpartCardName
+    const from = item.direction === "out" ? own : other
+    const to = item.direction === "out" ? other : own
     return `${from ?? "?"} → ${to ?? "?"}`
   }
   const categoryLabel = item.parentCategoryName
     ? `${item.parentCategoryName} › ${item.categoryName}`
     : item.categoryName
-  return [item.description ? categoryLabel : null, item.accountName].filter(Boolean).join(" · ")
+  return [item.description ? categoryLabel : null, item.accountName ?? item.creditCardName]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export function TransactionRow({

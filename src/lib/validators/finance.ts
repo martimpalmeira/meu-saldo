@@ -1,3 +1,4 @@
+import { isIsoDate, isIsoMonth } from "@/lib/dates"
 import { z } from "zod"
 import { COLOR_KEYS } from "@/lib/catalog/colors"
 import { ICON_KEYS } from "@/lib/catalog/icons"
@@ -80,6 +81,15 @@ export const creditCardSchema = z.object({
   icon: iconSchema,
 })
 export type CreditCardInput = z.input<typeof creditCardSchema>
+
+/** Invoice payment (spec 6.3): full or partial, from one of the user's accounts. */
+export const payInvoiceSchema = z.object({
+  cardId: idSchema,
+  referenceMonth: z.string().refine(isIsoMonth, "Fatura inválida."),
+  accountId: z.uuid("Escolha a conta que vai pagar."),
+  amountCents: centsSchema.refine((v) => v > 0n, "Informe um valor maior que zero."),
+  date: z.string({ error: "Escolha a data." }).refine(isIsoDate, "Escolha uma data válida."),
+})
 
 export const reorderSchema = z.object({
   ids: z.array(idSchema).min(1).max(300),

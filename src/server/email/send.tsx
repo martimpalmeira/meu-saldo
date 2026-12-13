@@ -1,6 +1,6 @@
 import "server-only"
 
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { render } from "react-email"
 import { Resend } from "resend"
@@ -63,7 +63,10 @@ export async function sendEmail<K extends MessageKey>({ to, template, data }: Se
     const dir = join(process.cwd(), ".mail-outbox")
     await mkdir(dir, { recursive: true })
     const file = join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`)
-    await writeFile(file, JSON.stringify({ to, template, subject, text, action: message.action }))
+    // Written to a temp name and renamed, so a reader never sees a half-written file.
+    const temp = `${file}.tmp`
+    await writeFile(temp, JSON.stringify({ to, template, subject, text, action: message.action }))
+    await rename(temp, file)
     return
   }
 

@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils"
 
 export type FilterOption = { id: string; name: string; parentId?: string | null; kind?: string }
 
+const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1)
+
 function periodLabel(filters: TransactionFilters) {
   const p = filters.period
   if (p.kind === "all") return "Todo o período"
@@ -61,12 +63,14 @@ export function TransactionFiltersBar({
   filters,
   today,
   accounts,
+  cards,
   categories,
   onNavigate,
 }: {
   filters: TransactionFilters
   today: string
   accounts: FilterOption[]
+  cards: FilterOption[]
   categories: FilterOption[]
   onNavigate: (next: TransactionFilters) => void
 }) {
@@ -103,8 +107,8 @@ export function TransactionFiltersBar({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="min-w-40 font-semibold capitalize">
-                {periodLabel(filters)}
+              <Button variant="ghost" className="min-w-40 font-semibold">
+                {upperFirst(periodLabel(filters))}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -218,6 +222,7 @@ export function TransactionFiltersBar({
             key={uid}
             filters={filters}
             accounts={accounts}
+            cards={cards}
             categories={categories}
             onApply={(next) => {
               setDialogOpen(false)
@@ -283,12 +288,14 @@ function CheckList({
 function FiltersForm({
   filters,
   accounts,
+  cards,
   categories,
   onApply,
   onClear,
 }: {
   filters: TransactionFilters
   accounts: FilterOption[]
+  cards: FilterOption[]
   categories: FilterOption[]
   onApply: (next: TransactionFilters) => void
   onClear: () => void
@@ -350,6 +357,12 @@ function FiltersForm({
         options={accounts}
         selected={draft.accountIds}
         onChange={(accountIds) => setDraft({ ...draft, accountIds })}
+      />
+      <CheckList
+        legend="Cartões"
+        options={cards}
+        selected={draft.cardIds}
+        onChange={(cardIds) => setDraft({ ...draft, cardIds })}
       />
       <CheckList
         legend="Categorias"

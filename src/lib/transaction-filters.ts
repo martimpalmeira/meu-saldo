@@ -27,6 +27,7 @@ export type TransactionFilters = {
   period: Period
   type: TransactionTypeFilter | null
   accountIds: string[]
+  cardIds: string[]
   categoryIds: string[]
   status: StatusFilter | null
   minCents: bigint | null
@@ -106,6 +107,7 @@ export function parseTransactionFilters(
     period,
     type: TYPE_PARAM[first(params.tipo) ?? ""] ?? null,
     accountIds: uuids(params.conta),
+    cardIds: uuids(params.cartao),
     categoryIds: uuids(params.categoria),
     status: STATUS_PARAM[first(params.status) ?? ""] ?? null,
     minCents,
@@ -126,6 +128,7 @@ export function serializeTransactionFilters(filters: TransactionFilters, today: 
   } else if (period.month !== monthOf(today)) params.set("mes", period.month)
   if (filters.type) params.set("tipo", TYPE_TO_PARAM[filters.type])
   for (const id of filters.accountIds) params.append("conta", id)
+  for (const id of filters.cardIds) params.append("cartao", id)
   for (const id of filters.categoryIds) params.append("categoria", id)
   if (filters.status) params.set("status", STATUS_TO_PARAM[filters.status])
   if (filters.minCents !== null) params.set("min", filters.minCents.toString())
@@ -153,6 +156,7 @@ export function countActiveFilters(filters: TransactionFilters): number {
   return (
     (filters.type ? 1 : 0) +
     (filters.accountIds.length > 0 ? 1 : 0) +
+    (filters.cardIds.length > 0 ? 1 : 0) +
     (filters.categoryIds.length > 0 ? 1 : 0) +
     (filters.status ? 1 : 0) +
     (filters.minCents !== null || filters.maxCents !== null ? 1 : 0) +
@@ -164,6 +168,7 @@ export const EMPTY_FILTERS = (today: IsoDate): TransactionFilters => ({
   period: { kind: "month", month: monthOf(today) },
   type: null,
   accountIds: [],
+  cardIds: [],
   categoryIds: [],
   status: null,
   minCents: null,

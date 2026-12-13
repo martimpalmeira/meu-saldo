@@ -81,7 +81,9 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - `server/data/transactions.ts`: CRUD, saldos (`getAccountBalances`, `getBalanceTotals`), lista com cursor e totais. Valor sempre positivo; o sinal vem de `direction` (`signedCents`). Transferência = 2 linhas com `transferGroupId`.
 - Exclusão é reversível (`deletedAt`); toda consulta usa `alive(userId)`. Linhas apagadas há mais de 1 dia são purgadas em `purgeDeleted`.
 - Filtros da lista vivem na URL: `lib/transaction-filters.ts` (parse/serialize puros). Datas são strings `YYYY-MM-DD` (`lib/dates.ts`), "hoje" sempre no fuso do usuário (`todayInTimeZone(prefs.timezone)`).
-- Abrir o formulário: `useQuickAdd().open({ type?, accountId?, edit? })` ou `<QuickAddButton kind="transfer">`.
+- Abrir o formulário: `useQuickAdd().open({ type?, accountId?, cardId?, edit? })` ou `<QuickAddButton kind="transfer">` / `<QuickAddButton cardId={id}>`.
+- Cartões: calendário puro em `lib/invoice.ts` (fatura = mês do vencimento). Linhas de cartão sempre têm `invoiceId` (`ensureInvoice`); depois de mexer em linhas de cartão chame `refreshInvoices` (`server/data/invoice-core.ts`). Totais de fatura são sempre calculados, nunca guardados. Pagamento = transferência conta → cartão (`payInvoice`).
+- Cron: um só, `/api/cron/daily` (`vercel.json`), protegido por `CRON_SECRET` (`isCronAuthorized`); cada tarefa precisa ser idempotente.
 
 ## Autenticação
 

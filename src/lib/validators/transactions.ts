@@ -60,14 +60,45 @@ const common = {
 
 const categoryIdSchema = z.uuid("Escolha uma categoria.")
 const accountIdSchema = z.uuid("Escolha a conta.")
+const optionalIdSchema = z
+  .uuid("Escolha a conta ou o cartão.")
+  .nullish()
+  .transform((v) => v ?? null)
+
+export const MAX_INSTALLMENTS = 48
+
+/** Scope of an edit or deletion of an installment (spec 6.3). */
+export const INSTALLMENT_SCOPES = ["single", "following", "all"] as const
+export type InstallmentScope = (typeof INSTALLMENT_SCOPES)[number]
 
 export const transactionInputSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("expense"),
-    ...common,
-    categoryId: categoryIdSchema,
-    accountId: accountIdSchema,
-  }),
+  // An expense is paid from an account or bought on a card (then it may have installments).
+  z
+    .object({
+      type: z.literal("expense"),
+      ...common,
+      categoryId: categoryIdSchema,
+      accountId: optionalIdSchema,
+      creditCardId: optionalIdSchema,
+      installments: z
+        .number()
+        .int()
+        .min(1, "Escolha o número de parcelas.")
+        .max(MAX_INSTALLMENTS, `Parcele em no máximo ${MAX_INSTALLMENTS} vezes.`)
+        .default(1),
+    })
+    .refine((v) => (v.accountId === null) !== (v.creditCardId === null), {
+      path: ["accountId"],
+      message: "Escolha a conta ou o cartão.",
+    })
+    .refine((v) => v.creditCardId !== null || v.installments === 1, {
+      path: ["installments"],
+      message: "Parcelamento só existe em compras no cartão.",
+    })
+    .refine((v) => v.amountCents >= BigInt(v.installments), {
+      path: ["installments"],
+      message: "Cada parcela precisa ter pelo menos R$ 0,01.",
+    }),
   z.object({
     type: z.literal("income"),
     ...common,

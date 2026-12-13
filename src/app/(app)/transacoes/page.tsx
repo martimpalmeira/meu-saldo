@@ -7,6 +7,7 @@ import { parseTransactionFilters, serializeTransactionFilters } from "@/lib/tran
 import { requireSession } from "@/server/auth/session"
 import { listAccounts } from "@/server/data/accounts"
 import { listCategories } from "@/server/data/categories"
+import { listCreditCards } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
 import { getTransactionTotals, listTransactions } from "@/server/data/transactions"
 
@@ -17,10 +18,11 @@ export default async function TransacoesPage({ searchParams }: PageProps<"/trans
   const [prefs, params] = await Promise.all([getPreferences(user.id), searchParams])
   const today = todayInTimeZone(prefs.timezone)
   const filters = parseTransactionFilters(params, today)
-  const [page, totals, accounts, categories] = await Promise.all([
+  const [page, totals, accounts, cards, categories] = await Promise.all([
     listTransactions(user.id, filters),
     getTransactionTotals(user.id, filters),
     listAccounts(user.id, { includeArchived: true }),
+    listCreditCards(user.id, { includeArchived: true }),
     listCategories(user.id, { includeArchived: true }),
   ])
 
@@ -46,6 +48,10 @@ export default async function TransacoesPage({ searchParams }: PageProps<"/trans
         accounts={accounts.map((a) => ({
           id: a.id,
           name: a.archivedAt ? `${a.name} (arquivada)` : a.name,
+        }))}
+        cards={cards.map((c) => ({
+          id: c.id,
+          name: c.archivedAt ? `${c.name} (arquivado)` : c.name,
         }))}
         categories={ordered.map((c) => ({
           id: c.id,

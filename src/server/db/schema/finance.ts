@@ -15,6 +15,7 @@ import {
   timestamp,
   unique,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core"
 import { createdAt, id, updatedAt } from "./_helpers"
 import { user } from "./auth"
@@ -155,11 +156,55 @@ export const FLOW_DIRECTIONS = ["in", "out"] as const
 export type FlowDirection = (typeof FLOW_DIRECTIONS)[number]
 export const flowDirection = pgEnum("flow_direction", FLOW_DIRECTIONS)
 
+export const INVOICE_STATUSES = ["open", "closed", "paid"] as const
+export type StoredInvoiceStatus = (typeof INVOICE_STATUSES)[number]
+export const invoiceStatus = pgEnum("invoice_status", INVOICE_STATUSES)
+
+/**
+ * Credit card invoice (spec 5 / 6.3), created when the first purchase or payment needs it.
+ * referenceMonth is the month of the due date. Totals are not stored: they are the sum of the
+ * card's purchases (out) and payments (in) linked to the invoice, so they can never drift.
+ * status is kept up to date by the data layer and the daily cron (open -> closed).
+ */
+export const cardInvoice = pgTable(
+  "card_invoice",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    creditCardId: uuid().notNull(),
+    referenceMonth: varchar({ length: 7 }).notNull(),
+    closingDate: date({ mode: "string" }).notNull(),
+    dueDate: date({ mode: "string" }).notNull(),
+    status: invoiceStatus().notNull().default("open"),
+    paidAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("card_invoice_user_id_id").on(t.userId, t.id),
+    unique("card_invoice_user_card_id").on(t.userId, t.creditCardId, t.id),
+    unique("card_invoice_card_month").on(t.userId, t.creditCardId, t.referenceMonth),
+    index("card_invoice_user_due_idx").on(t.userId, t.dueDate),
+    index("card_invoice_status_closing_idx").on(t.status, t.closingDate),
+    foreignKey({
+      name: "card_invoice_card_fk",
+      columns: [t.userId, t.creditCardId],
+      foreignColumns: [creditCard.userId, creditCard.id],
+    }).onDelete("cascade"),
+    check("card_invoice_month", sql`${t.referenceMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("card_invoice_dates", sql`${t.closingDate} <= ${t.dueDate}`),
+  ],
+)
+
 /**
  * Transactions (spec 5). A transfer is two rows (one "out", one "in") sharing transferGroupId.
  * amountCents is always positive; direction gives the sign. Rows are soft-deleted (deletedAt) so
  * "Desfazer" can restore them; the data layer ignores deleted rows and purges old ones.
- * Card purchases, installments and recurring rules add their columns in Fases 4 and 5.
+ * Card rows (purchases, and the card leg of an invoice payment) always point to an invoice of the
+ * same card. Installments share installmentGroupId and are numbered 1..installmentTotal.
+ * Recurring rules add their column in Fase 5.
  */
 export const transaction = pgTable(
   "transaction",
@@ -182,6 +227,10 @@ export const transaction = pgTable(
     creditCardId: uuid(),
     status: transactionStatus().notNull().default("paid"),
     transferGroupId: uuid(),
+    invoiceId: uuid(),
+    installmentGroupId: uuid(),
+    installmentNumber: smallint(),
+    installmentTotal: smallint(),
     tags: text()
       .array()
       .notNull()
@@ -197,6 +246,8 @@ export const transaction = pgTable(
     index("transaction_user_category_idx").on(t.userId, t.categoryId),
     index("transaction_user_account_idx").on(t.userId, t.accountId),
     index("transaction_user_transfer_idx").on(t.userId, t.transferGroupId),
+    index("transaction_user_invoice_idx").on(t.userId, t.invoiceId),
+    index("transaction_user_installment_idx").on(t.userId, t.installmentGroupId),
     foreignKey({
       name: "transaction_category_fk",
       columns: [t.userId, t.categoryId],
@@ -212,7 +263,17 @@ export const transaction = pgTable(
       columns: [t.userId, t.creditCardId],
       foreignColumns: [creditCard.userId, creditCard.id],
     }),
+    foreignKey({
+      name: "transaction_invoice_fk",
+      columns: [t.userId, t.creditCardId, t.invoiceId],
+      foreignColumns: [cardInvoice.userId, cardInvoice.creditCardId, cardInvoice.id],
+    }),
     check("transaction_amount_positive", sql`${t.amountCents} > 0`),
+    check("transaction_card_invoice", sql`(${t.creditCardId} IS NULL) = (${t.invoiceId} IS NULL)`),
+    check(
+      "transaction_installments",
+      sql`(${t.installmentGroupId} IS NULL AND ${t.installmentNumber} IS NULL AND ${t.installmentTotal} IS NULL) OR (${t.installmentGroupId} IS NOT NULL AND ${t.installmentTotal} BETWEEN 2 AND 48 AND ${t.installmentNumber} BETWEEN 1 AND ${t.installmentTotal})`,
+    ),
     check("transaction_one_source", sql`num_nonnulls(${t.accountId}, ${t.creditCardId}) = 1`),
     check("transaction_category_rule", sql`(${t.type} = 'transfer') = (${t.categoryId} IS NULL)`),
     check(

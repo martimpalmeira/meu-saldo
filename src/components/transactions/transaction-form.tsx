@@ -14,19 +14,29 @@ import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { addDays } from "@/lib/dates"
+import { addDays, formatShortDate } from "@/lib/dates"
+import { invoiceForPurchase, invoiceLabel } from "@/lib/invoice"
+import { formatCents, splitInstallments } from "@/lib/money"
 import { cn } from "@/lib/utils"
-import { transactionInputSchema } from "@/lib/validators/transactions"
+import {
+  type InstallmentScope,
+  MAX_INSTALLMENTS,
+  type TransactionInput,
+  transactionInputSchema,
+} from "@/lib/validators/transactions"
 import {
   createTransactionAction,
   deleteTransactionsAction,
   type TransactionFormData,
   updateTransactionAction,
 } from "@/server/actions/transactions"
+import { InstallmentScopeDialog } from "./installment-scope-dialog"
 import { toastCreated, toastDeleted } from "./undo-toast"
 
 export type TransactionKind = "expense" | "income" | "transfer"
@@ -43,9 +53,18 @@ export type TransactionDraft = {
   status: "paid" | "pending"
   categoryId: string | null
   accountId: string | null
+  /** Expenses only: bought on this card instead of paid from an account. */
+  creditCardId: string | null
+  installments: number
   fromAccountId: string | null
   toAccountId: string | null
+  /** Set when editing one installment of a purchase. */
+  installment?: { number: number; total: number } | null
+  /** Invoice payments are changed on the card screen; here they can only be deleted. */
+  paymentLocked?: boolean
 }
+
+const INSTALLMENT_OPTIONS = Array.from({ length: MAX_INSTALLMENTS }, (_, i) => i + 1)
 
 const TYPES: { value: TransactionKind; label: string }[] = [
   { value: "expense", label: "Despesa" },
@@ -144,6 +163,9 @@ export function TransactionForm({
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [scopeAction, setScopeAction] = useState<
+    { kind: "save"; values: TransactionInput } | { kind: "delete" } | null
+  >(null)
 
   const set = <K extends keyof TransactionDraft>(key: K, value: TransactionDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }))
@@ -156,6 +178,9 @@ export function TransactionForm({
       a.id === initial.fromAccountId ||
       a.id === initial.toAccountId,
   )
+  const cards = data.cards.filter((c) => !c.archived || c.id === initial.creditCardId)
+  const onCard = draft.type === "expense" && draft.creditCardId !== null
+  const card = onCard ? data.cards.find((c) => c.id === draft.creditCardId) : undefined
   const kind = draft.type === "income" ? "income" : "expense"
   const categories = data.categories.filter(
     (c) => c.kind === kind && (!c.archived || c.id === initial.categoryId),
@@ -209,6 +234,31 @@ export function TransactionForm({
     setTagText("")
   }
 
+  /** Account or card of an expense: one select, values "a:<id>" or "c:<id>". */
+  function changeSource(value: string) {
+    const [prefix, id] = [value.slice(0, 2), value.slice(2)]
+    setDraft((d) =>
+      prefix === "c:"
+        ? { ...d, creditCardId: id, status: "paid" }
+        : { ...d, accountId: id, creditCardId: null, installments: 1 },
+    )
+  }
+
+  async function save(values: TransactionInput, scope: InstallmentScope = "single") {
+    setPending(true)
+    const result = draft.id
+      ? await updateTransactionAction({ id: draft.id, values, scope })
+      : await createTransactionAction(values)
+    setPending(false)
+    if (!result.ok) {
+      setFormError(result.error)
+      return
+    }
+    onDone()
+    if (draft.id) toast.success("Alterações salvas.")
+    else toastCreated(result.data.ids, SUCCESS[draft.type])
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setFormError(null)
@@ -229,12 +279,21 @@ export function TransactionForm({
             fromAccountId: draft.fromAccountId ?? "",
             toAccountId: draft.toAccountId ?? "",
           }
-        : {
-            type: draft.type,
-            ...common,
-            categoryId: draft.categoryId ?? "",
-            accountId: draft.accountId ?? "",
-          }
+        : draft.type === "expense"
+          ? {
+              type: draft.type,
+              ...common,
+              categoryId: draft.categoryId ?? "",
+              accountId: onCard ? null : (draft.accountId ?? ""),
+              creditCardId: onCard ? draft.creditCardId : null,
+              installments: onCard && !draft.installment ? draft.installments : 1,
+            }
+          : {
+              type: draft.type,
+              ...common,
+              categoryId: draft.categoryId ?? "",
+              accountId: draft.accountId ?? "",
+            }
     const parsed = transactionInputSchema.safeParse(input)
     if (!parsed.success) {
       const next: Errors = {}
@@ -246,24 +305,14 @@ export function TransactionForm({
       return
     }
     setErrors({})
-    setPending(true)
-    const result = draft.id
-      ? await updateTransactionAction({ id: draft.id, values: parsed.data })
-      : await createTransactionAction(parsed.data)
-    setPending(false)
-    if (!result.ok) {
-      setFormError(result.error)
-      return
-    }
-    onDone()
-    if (draft.id) toast.success("Alterações salvas.")
-    else toastCreated(result.data.ids, SUCCESS[draft.type])
+    if (draft.installment) setScopeAction({ kind: "save", values: parsed.data })
+    else await save(parsed.data)
   }
 
-  async function remove() {
+  async function remove(scope: InstallmentScope = "single") {
     if (!draft.id) return
     setPending(true)
-    const result = await deleteTransactionsAction({ ids: [draft.id] })
+    const result = await deleteTransactionsAction({ ids: [draft.id], scope })
     setPending(false)
     if (!result.ok) {
       setFormError(result.error)
@@ -273,7 +322,50 @@ export function TransactionForm({
     toastDeleted(result.data.ids)
   }
 
-  if (data.accounts.filter((a) => !a.archived).length === 0 && !editing) {
+  const scopeDialog = (
+    <InstallmentScopeDialog
+      action={scopeAction?.kind ?? null}
+      number={draft.installment?.number ?? 1}
+      total={draft.installment?.total ?? 1}
+      onCancel={() => setScopeAction(null)}
+      onChoose={(scope) => {
+        const action = scopeAction
+        setScopeAction(null)
+        if (action?.kind === "save") void save(action.values, scope)
+        else if (action?.kind === "delete") void remove(scope)
+      }}
+    />
+  )
+  const askRemove = () => (draft.installment ? setScopeAction({ kind: "delete" }) : remove())
+
+  if (initial.paymentLocked) {
+    return (
+      <div className="space-y-4">
+        {formError ? <FormAlert>{formError}</FormAlert> : null}
+        <p className="text-muted-foreground">
+          Este lançamento é um pagamento de fatura de cartão. Para mudar o valor ou a conta,
+          exclua-o e pague de novo na tela do cartão.
+        </p>
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            disabled={pending}
+            onClick={() => remove()}
+          >
+            <Trash2 aria-hidden data-icon="inline-start" />
+            Excluir pagamento
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (
+    data.accounts.filter((a) => !a.archived).length === 0 &&
+    data.cards.filter((c) => !c.archived).length === 0 &&
+    !editing
+  ) {
     return (
       <div className="space-y-4 py-4 text-center">
         <p className="text-muted-foreground">
@@ -455,27 +547,109 @@ export function TransactionForm({
           {accountSelect("fromAccountId", "Sai de", "Escolha a conta")}
           {accountSelect("toAccountId", "Vai para", "Escolha a conta")}
         </div>
-      ) : (
+      ) : draft.type === "income" || cards.length === 0 ? (
         accountSelect(
           "accountId",
           draft.type === "income" ? "Entrou em" : "Saiu de",
           "Escolha a conta",
         )
+      ) : (
+        <div className="space-y-4">
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor={`${uid}-source`}>Pagou com</Label>
+            <Select
+              value={
+                onCard ? `c:${draft.creditCardId}` : draft.accountId ? `a:${draft.accountId}` : ""
+              }
+              onValueChange={changeSource}
+              disabled={Boolean(draft.installment)}
+            >
+              <SelectTrigger
+                id={`${uid}-source`}
+                className="w-full"
+                aria-invalid={Boolean(errors.accountId)}
+              >
+                <SelectValue placeholder="Escolha a conta ou o cartão" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectLabel>Contas</SelectLabel>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={`a:${a.id}`}>
+                      {a.name}
+                      {a.archived ? " (arquivada)" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+                <SelectGroup>
+                  <SelectLabel>Cartões de crédito</SelectLabel>
+                  {cards.map((c) => (
+                    <SelectItem key={c.id} value={`c:${c.id}`}>
+                      {c.name}
+                      {c.archived ? " (arquivado)" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {errors.accountId ? <FieldError>{errors.accountId}</FieldError> : null}
+          </div>
+          {card ? (
+            draft.installment ? (
+              <p className="rounded-lg bg-muted px-3 py-2 text-sm">
+                Parcela {draft.installment.number} de {draft.installment.total}. O valor acima é o
+                desta parcela.
+              </p>
+            ) : (
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor={`${uid}-installments`}>Parcelas</Label>
+                <Select
+                  value={String(draft.installments)}
+                  onValueChange={(v) => set("installments", Number(v))}
+                >
+                  <SelectTrigger
+                    id={`${uid}-installments`}
+                    className="w-full"
+                    aria-invalid={Boolean(errors.installments)}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {INSTALLMENT_OPTIONS.map((n) => (
+                      <SelectItem key={n} value={String(n)}>
+                        {n === 1 ? "À vista" : `${n}x`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.installments ? <FieldError>{errors.installments}</FieldError> : null}
+                <InvoiceHint
+                  card={card}
+                  date={draft.date}
+                  amountCents={draft.amountCents}
+                  installments={draft.installments}
+                />
+              </div>
+            )
+          ) : null}
+        </div>
       )}
 
-      <Segmented
-        name={`${uid}-status`}
-        legend="Situação"
-        value={draft.status}
-        options={[
-          { value: "paid", label: paidLabel },
-          { value: "pending", label: pendingLabel },
-        ]}
-        onChange={(v) => {
-          setStatusTouched(true)
-          set("status", v)
-        }}
-      />
+      {onCard ? null : (
+        <Segmented
+          name={`${uid}-status`}
+          legend="Situação"
+          value={draft.status}
+          options={[
+            { value: "paid", label: paidLabel },
+            { value: "pending", label: pendingLabel },
+          ]}
+          onChange={(v) => {
+            setStatusTouched(true)
+            set("status", v)
+          }}
+        />
+      )}
 
       <div>
         <Button
@@ -561,7 +735,7 @@ export function TransactionForm({
             variant="ghost"
             className="text-destructive sm:mr-auto"
             disabled={pending}
-            onClick={remove}
+            onClick={askRemove}
           >
             <Trash2 aria-hidden data-icon="inline-start" />
             Excluir
@@ -571,6 +745,46 @@ export function TransactionForm({
           {pending ? "Salvando..." : editing ? "Salvar alterações" : "Salvar"}
         </Button>
       </div>
+      {scopeDialog}
     </form>
+  )
+}
+
+/** "Entra na fatura de maio (vence 05/05)" and the value of each installment. */
+function InvoiceHint({
+  card,
+  date,
+  amountCents,
+  installments,
+}: {
+  card: { closingDay: number; dueDay: number }
+  date: string
+  amountCents: bigint
+  installments: number
+}) {
+  if (!date) return null
+  const first = invoiceForPurchase(card, date)
+  const parts =
+    installments > 1 && amountCents >= BigInt(installments)
+      ? splitInstallments(amountCents, installments)
+      : null
+  return (
+    <p className="text-sm text-muted-foreground" aria-live="polite">
+      {parts ? (
+        <>
+          {installments}x de <span className="money">{formatCents(parts[1]!)}</span>
+          {parts[0] !== parts[1] ? (
+            <>
+              {" "}
+              (a 1ª de <span className="money">{formatCents(parts[0]!)}</span>)
+            </>
+          ) : null}
+          .{" "}
+        </>
+      ) : null}
+      {installments > 1 ? "A 1ª parcela entra" : "Entra"} na{" "}
+      {invoiceLabel(first.referenceMonth).toLocaleLowerCase("pt-BR")}, que vence em{" "}
+      {formatShortDate(first.dueDate)}.
+    </p>
   )
 }
