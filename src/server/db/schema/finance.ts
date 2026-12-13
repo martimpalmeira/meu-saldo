@@ -14,6 +14,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core"
@@ -198,13 +199,81 @@ export const cardInvoice = pgTable(
   ],
 )
 
+export const RECURRENCE_FREQUENCIES = ["weekly", "monthly", "yearly"] as const
+export const recurrenceFrequency = pgEnum("recurrence_frequency", RECURRENCE_FREQUENCIES)
+
+/**
+ * Recurring transaction (spec 5 / 6.4): a template plus a schedule. Occurrences are generated
+ * by the daily cron up to "today" (user's time zone) as transactions pointing to the rule.
+ * nextOccurrenceDate is the next date to generate; null once the rule has ended. A paused rule
+ * has active = false. endDate is the schedule's own end ("até quando"); endedOn is set when the
+ * user ends the rule (no occurrence on or after it), kept apart so "Desfazer" can reopen it.
+ * Only expenses (account or card) and incomes (account) repeat.
+ */
+export const recurringRule = pgTable(
+  "recurring_rule",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: transactionType().notNull(),
+    amountCents: bigint({ mode: "bigint" }).notNull(),
+    description: text().notNull().default(""),
+    notes: text(),
+    tags: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    categoryId: uuid().notNull(),
+    accountId: uuid(),
+    creditCardId: uuid(),
+    frequency: recurrenceFrequency().notNull(),
+    interval: smallint().notNull().default(1),
+    startDate: date({ mode: "string" }).notNull(),
+    endDate: date({ mode: "string" }),
+    endedOn: date({ mode: "string" }),
+    nextOccurrenceDate: date({ mode: "string" }),
+    autoMarkAsPaid: boolean().notNull().default(false),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("recurring_rule_user_id_id").on(t.userId, t.id),
+    index("recurring_rule_due_idx").on(t.active, t.nextOccurrenceDate),
+    index("recurring_rule_user_idx").on(t.userId, t.nextOccurrenceDate),
+    foreignKey({
+      name: "recurring_rule_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [category.userId, category.id],
+    }),
+    foreignKey({
+      name: "recurring_rule_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [financialAccount.userId, financialAccount.id],
+    }),
+    foreignKey({
+      name: "recurring_rule_credit_card_fk",
+      columns: [t.userId, t.creditCardId],
+      foreignColumns: [creditCard.userId, creditCard.id],
+    }),
+    check("recurring_rule_type", sql`${t.type} IN ('expense', 'income')`),
+    check("recurring_rule_amount_positive", sql`${t.amountCents} > 0`),
+    check("recurring_rule_one_source", sql`num_nonnulls(${t.accountId}, ${t.creditCardId}) = 1`),
+    check("recurring_rule_card_expense", sql`${t.creditCardId} IS NULL OR ${t.type} = 'expense'`),
+    check("recurring_rule_interval", sql`${t.interval} BETWEEN 1 AND 52`),
+    check("recurring_rule_end", sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`),
+  ],
+)
+
 /**
  * Transactions (spec 5). A transfer is two rows (one "out", one "in") sharing transferGroupId.
  * amountCents is always positive; direction gives the sign. Rows are soft-deleted (deletedAt) so
  * "Desfazer" can restore them; the data layer ignores deleted rows and purges old ones.
  * Card rows (purchases, and the card leg of an invoice payment) always point to an invoice of the
  * same card. Installments share installmentGroupId and are numbered 1..installmentTotal.
- * Recurring rules add their column in Fase 5.
+ * Occurrences of a recurring rule point to it (one per rule and date).
  */
 export const transaction = pgTable(
   "transaction",
@@ -231,6 +300,7 @@ export const transaction = pgTable(
     installmentGroupId: uuid(),
     installmentNumber: smallint(),
     installmentTotal: smallint(),
+    recurringRuleId: uuid(),
     tags: text()
       .array()
       .notNull()
@@ -248,6 +318,8 @@ export const transaction = pgTable(
     index("transaction_user_transfer_idx").on(t.userId, t.transferGroupId),
     index("transaction_user_invoice_idx").on(t.userId, t.invoiceId),
     index("transaction_user_installment_idx").on(t.userId, t.installmentGroupId),
+    // Idempotency of the recurrences cron (spec 6.4): one occurrence per rule and date.
+    uniqueIndex("transaction_recurring_rule_date").on(t.recurringRuleId, t.date),
     foreignKey({
       name: "transaction_category_fk",
       columns: [t.userId, t.categoryId],
@@ -262,6 +334,11 @@ export const transaction = pgTable(
       name: "transaction_credit_card_fk",
       columns: [t.userId, t.creditCardId],
       foreignColumns: [creditCard.userId, creditCard.id],
+    }),
+    foreignKey({
+      name: "transaction_recurring_rule_fk",
+      columns: [t.userId, t.recurringRuleId],
+      foreignColumns: [recurringRule.userId, recurringRule.id],
     }),
     foreignKey({
       name: "transaction_invoice_fk",

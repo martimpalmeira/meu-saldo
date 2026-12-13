@@ -5,6 +5,7 @@ import { monthBounds, monthOf, todayInTimeZone } from "@/lib/dates"
 import { requireSession } from "@/server/auth/session"
 import { listAccounts } from "@/server/data/accounts"
 import { getPreferences } from "@/server/data/preferences"
+import { syncRecurrences } from "@/server/data/recurrences"
 import { getAccountBalances, getBalanceTotals } from "@/server/data/transactions"
 
 export const metadata: Metadata = { title: "Contas" }
@@ -12,7 +13,9 @@ export const metadata: Metadata = { title: "Contas" }
 export default async function ContasPage() {
   const { user } = await requireSession()
   const prefs = await getPreferences(user.id)
-  const { end } = monthBounds(monthOf(todayInTimeZone(prefs.timezone)))
+  const today = todayInTimeZone(prefs.timezone)
+  await syncRecurrences(user.id, today)
+  const { end } = monthBounds(monthOf(today))
   const [accounts, balances, totals] = await Promise.all([
     listAccounts(user.id, { includeArchived: true }),
     getAccountBalances(user.id, end),

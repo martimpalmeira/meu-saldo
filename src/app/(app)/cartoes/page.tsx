@@ -6,6 +6,7 @@ import { requireSession } from "@/server/auth/session"
 import { listAccounts } from "@/server/data/accounts"
 import { getCardOverviews } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
+import { syncRecurrences } from "@/server/data/recurrences"
 
 export const metadata: Metadata = { title: "Cartões" }
 
@@ -13,6 +14,8 @@ export default async function CartoesPage() {
   const { user } = await requireSession()
   const prefs = await getPreferences(user.id)
   const today = todayInTimeZone(prefs.timezone)
+  // Recurring occurrences due today appear even before the daily cron runs.
+  await syncRecurrences(user.id, today)
   const [overviews, accounts] = await Promise.all([
     getCardOverviews(user.id, today),
     listAccounts(user.id),

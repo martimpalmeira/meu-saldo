@@ -9,6 +9,7 @@ import { listAccounts } from "@/server/data/accounts"
 import { listCategories } from "@/server/data/categories"
 import { listCreditCards } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
+import { syncRecurrences } from "@/server/data/recurrences"
 import { getTransactionTotals, listTransactions } from "@/server/data/transactions"
 
 export const metadata: Metadata = { title: "Transações" }
@@ -17,6 +18,8 @@ export default async function TransacoesPage({ searchParams }: PageProps<"/trans
   const { user } = await requireSession()
   const [prefs, params] = await Promise.all([getPreferences(user.id), searchParams])
   const today = todayInTimeZone(prefs.timezone)
+  // Recurring occurrences due today appear even before the daily cron runs.
+  await syncRecurrences(user.id, today)
   const filters = parseTransactionFilters(params, today)
   const [page, totals, accounts, cards, categories] = await Promise.all([
     listTransactions(user.id, filters),

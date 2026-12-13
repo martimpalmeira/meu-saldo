@@ -116,3 +116,35 @@ export function formatDayLabel(date: IsoDate, today: IsoDate): string {
 export function formatShortDate(date: IsoDate): string {
   return SHORT_LABEL.format(toUtc(date))
 }
+
+/** Whole days from `a` to `b` (negative when b is before a). */
+export function daysBetween(a: IsoDate, b: IsoDate): number {
+  return Math.round((toUtc(b).getTime() - toUtc(a).getTime()) / 86_400_000)
+}
+
+/** Whole months from month `a` to month `b`. */
+export function monthsBetween(a: IsoMonth, b: IsoMonth): number {
+  const [ay, am] = a.split("-").map(Number)
+  const [by, bm] = b.split("-").map(Number)
+  return (by! - ay!) * 12 + (bm! - am!)
+}
+
+/** The given day in the month, clamped to the month's last day (31 in February = 28/29). */
+export function dayInMonth(month: IsoMonth, day: number): IsoDate {
+  const last = Number(monthBounds(month).end.slice(8))
+  return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`
+}
+
+/** "sexta-feira" */
+export function weekdayName(date: IsoDate): string {
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" }).format(toUtc(date))
+}
+
+/** "5 de março" */
+export function dayMonthLabel(date: IsoDate): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(toUtc(date))
+}

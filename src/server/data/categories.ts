@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 import type { categorySchema } from "@/lib/validators/finance"
 import { db } from "@/server/db"
-import { category, transaction } from "@/server/db/schema"
+import { category, recurringRule, transaction } from "@/server/db/schema"
 import type { CategoryKind } from "@/server/db/schema/finance"
 import { NotFoundError, UserFacingError } from "@/server/errors"
 
@@ -215,7 +215,8 @@ export async function setCategoryArchived(userId: string, id: string, archived: 
 
 /**
  * Moves everything that points to `fromIds` over to `toId`, inside the merge/delete transaction:
- * transactions, including deleted-but-restorable ones. Budgets (Fase 6) extend this function.
+ * transactions, including deleted-but-restorable ones, and recurring rules. Budgets (Fase 6)
+ * extend this function.
  */
 async function reassignCategoryReferences(tx: Tx, userId: string, fromIds: string[], toId: string) {
   if (fromIds.length === 0) return
@@ -223,6 +224,10 @@ async function reassignCategoryReferences(tx: Tx, userId: string, fromIds: strin
     .update(transaction)
     .set({ categoryId: toId })
     .where(and(eq(transaction.userId, userId), inArray(transaction.categoryId, fromIds)))
+  await tx
+    .update(recurringRule)
+    .set({ categoryId: toId })
+    .where(and(eq(recurringRule.userId, userId), inArray(recurringRule.categoryId, fromIds)))
 }
 
 /**
@@ -328,7 +333,12 @@ export async function deleteCategory(userId: string, id: string, moveToId: strin
           ),
         )
         .limit(1)
-      if (used) {
+      const [rule] = await tx
+        .select({ id: recurringRule.id })
+        .from(recurringRule)
+        .where(and(eq(recurringRule.userId, userId), inArray(recurringRule.categoryId, ids)))
+        .limit(1)
+      if (used || rule) {
         throw new UserFacingError(
           "Essa categoria tem lançamentos. Escolha para qual categoria eles vão.",
         )

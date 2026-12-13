@@ -1,4 +1,4 @@
-import { addMonths, type IsoDate, type IsoMonth, monthBounds, monthOf } from "./dates"
+import { addMonths, dayInMonth, type IsoDate, type IsoMonth, monthOf } from "./dates"
 
 /**
  * Credit card invoice calendar (spec 6.3). Pure functions, shared by server and client.
@@ -19,11 +19,7 @@ export type InvoicePeriod = {
   dueDate: IsoDate
 }
 
-/** The given day in the month, clamped to the month's last day. */
-export function dayInMonth(month: IsoMonth, day: number): IsoDate {
-  const last = Number(monthBounds(month).end.slice(8))
-  return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`
-}
+export { dayInMonth }
 
 /** Due after closing in the same month (closes 3, due 10) or in the next one (closes 25, due 5). */
 function dueMonthOffset(card: CardCalendar) {

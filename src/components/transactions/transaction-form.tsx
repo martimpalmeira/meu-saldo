@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, Trash2 } from "lucide-react"
+import { ChevronDown, Repeat, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useId, useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -8,6 +8,7 @@ import { FormAlert } from "@/components/auth/form-alert"
 import { MoneyInput } from "@/components/forms/money-input"
 import { IconChip } from "@/components/shared/icon-chip"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -23,6 +24,7 @@ import {
 import { addDays, formatShortDate } from "@/lib/dates"
 import { invoiceForPurchase, invoiceLabel } from "@/lib/invoice"
 import { formatCents, splitInstallments } from "@/lib/money"
+import { describeSchedule, nextOnOrAfter, REPEAT_PRESETS } from "@/lib/recurrence"
 import { cn } from "@/lib/utils"
 import {
   type InstallmentScope,
@@ -62,6 +64,12 @@ export type TransactionDraft = {
   installment?: { number: number; total: number } | null
   /** Invoice payments are changed on the card screen; here they can only be deleted. */
   paymentLocked?: boolean
+  /** New expense/income: key of a REPEAT_PRESETS entry, or "none". */
+  repeat?: string
+  repeatEndDate?: string
+  autoMarkAsPaid?: boolean
+  /** Set when editing an occurrence of a recurring rule. */
+  recurrence?: { label: string } | null
 }
 
 const INSTALLMENT_OPTIONS = Array.from({ length: MAX_INSTALLMENTS }, (_, i) => i + 1)
@@ -244,6 +252,10 @@ export function TransactionForm({
     )
   }
 
+  const preset = REPEAT_PRESETS.find((p) => p.key === draft.repeat)
+  const canRepeat = !editing && draft.type !== "transfer" && !(onCard && draft.installments > 1)
+  const repeating = canRepeat && preset !== undefined
+
   async function save(values: TransactionInput, scope: InstallmentScope = "single") {
     setPending(true)
     const result = draft.id
@@ -256,6 +268,7 @@ export function TransactionForm({
     }
     onDone()
     if (draft.id) toast.success("Alterações salvas.")
+    else if (repeating) toastCreated(result.data.ids, "Recorrência criada!", "following")
     else toastCreated(result.data.ids, SUCCESS[draft.type])
   }
 
@@ -263,6 +276,14 @@ export function TransactionForm({
     event.preventDefault()
     setFormError(null)
     const tags = tagText.trim() ? [...draft.tags, tagText.trim()] : draft.tags
+    const repeat = repeating
+      ? {
+          frequency: preset.frequency,
+          interval: preset.interval,
+          endDate: draft.repeatEndDate || null,
+          autoMarkAsPaid: onCard ? true : Boolean(draft.autoMarkAsPaid),
+        }
+      : null
     const common = {
       amountCents: draft.amountCents,
       date: draft.date,
@@ -287,12 +308,14 @@ export function TransactionForm({
               accountId: onCard ? null : (draft.accountId ?? ""),
               creditCardId: onCard ? draft.creditCardId : null,
               installments: onCard && !draft.installment ? draft.installments : 1,
+              repeat,
             }
           : {
               type: draft.type,
               ...common,
               categoryId: draft.categoryId ?? "",
               accountId: draft.accountId ?? "",
+              repeat,
             }
     const parsed = transactionInputSchema.safeParse(input)
     if (!parsed.success) {
@@ -305,7 +328,7 @@ export function TransactionForm({
       return
     }
     setErrors({})
-    if (draft.installment) setScopeAction({ kind: "save", values: parsed.data })
+    if (draft.installment || draft.recurrence) setScopeAction({ kind: "save", values: parsed.data })
     else await save(parsed.data)
   }
 
@@ -325,8 +348,15 @@ export function TransactionForm({
   const scopeDialog = (
     <InstallmentScopeDialog
       action={scopeAction?.kind ?? null}
-      number={draft.installment?.number ?? 1}
-      total={draft.installment?.total ?? 1}
+      target={
+        draft.recurrence
+          ? { kind: "recurrence", label: draft.recurrence.label }
+          : {
+              kind: "installment",
+              number: draft.installment?.number ?? 1,
+              total: draft.installment?.total ?? 1,
+            }
+      }
       onCancel={() => setScopeAction(null)}
       onChoose={(scope) => {
         const action = scopeAction
@@ -336,7 +366,8 @@ export function TransactionForm({
       }}
     />
   )
-  const askRemove = () => (draft.installment ? setScopeAction({ kind: "delete" }) : remove())
+  const askRemove = () =>
+    draft.installment || draft.recurrence ? setScopeAction({ kind: "delete" }) : remove()
 
   if (initial.paymentLocked) {
     return (
@@ -600,7 +631,7 @@ export function TransactionForm({
                 Parcela {draft.installment.number} de {draft.installment.total}. O valor acima é o
                 desta parcela.
               </p>
-            ) : (
+            ) : repeating ? null : (
               <div className="min-w-0 space-y-2">
                 <Label htmlFor={`${uid}-installments`}>Parcelas</Label>
                 <Select
@@ -634,6 +665,77 @@ export function TransactionForm({
           ) : null}
         </div>
       )}
+
+      {draft.recurrence ? (
+        <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+          <Repeat aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          Lançamento recorrente: {draft.recurrence.label.toLocaleLowerCase("pt-BR")}.
+        </p>
+      ) : null}
+
+      {canRepeat ? (
+        <div className="space-y-3">
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor={`${uid}-repeat`}>Repetir</Label>
+            <Select value={draft.repeat ?? "none"} onValueChange={(v) => set("repeat", v)}>
+              <SelectTrigger id={`${uid}-repeat`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Não repete</SelectItem>
+                {REPEAT_PRESETS.map((p) => (
+                  <SelectItem key={p.key} value={p.key}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {errors.repeat ? <FieldError>{errors.repeat}</FieldError> : null}
+          </div>
+          {repeating && draft.date ? (
+            <div className="space-y-3 rounded-lg bg-muted px-3 py-3">
+              <p className="text-sm" aria-live="polite">
+                {describeSchedule({ ...preset, startDate: draft.date })}.{" "}
+                <RepeatHint
+                  next={
+                    nextOnOrAfter(
+                      { ...preset, startDate: draft.date, endDate: draft.repeatEndDate || null },
+                      addDays(draft.date, 1),
+                    ) ?? null
+                  }
+                  today={data.today}
+                />
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor={`${uid}-repeat-end`}>
+                  Até quando? <span className="font-normal text-muted-foreground">(opcional)</span>
+                </Label>
+                <Input
+                  id={`${uid}-repeat-end`}
+                  type="date"
+                  value={draft.repeatEndDate ?? ""}
+                  min={draft.date}
+                  onChange={(e) => set("repeatEndDate", e.target.value)}
+                  className="bg-card"
+                />
+              </div>
+              {onCard ? null : (
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={Boolean(draft.autoMarkAsPaid)}
+                    onCheckedChange={(v) => set("autoMarkAsPaid", v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Marcar os próximos como {draft.type === "income" ? "recebidos" : "pagos"}{" "}
+                    sozinhos (ex.: débito automático)
+                  </span>
+                </label>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {onCard ? null : (
         <Segmented
@@ -748,6 +850,20 @@ export function TransactionForm({
       {scopeDialog}
     </form>
   )
+}
+
+/** When the next occurrences come in: now (dates already past) or on their own date. */
+function RepeatHint({ next, today }: { next: string | null; today: string }) {
+  if (!next) return <>Só este lançamento cabe até a data final.</>
+  if (next <= today) {
+    return (
+      <>
+        Os que já passaram (desde {formatShortDate(next)}) entram agora; os próximos, sozinhos na
+        data certa.
+      </>
+    )
+  }
+  return <>O próximo entra sozinho em {formatShortDate(next)}.</>
 }
 
 /** "Entra na fatura de maio (vence 05/05)" and the value of each installment. */

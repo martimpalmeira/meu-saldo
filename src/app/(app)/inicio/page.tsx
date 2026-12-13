@@ -13,6 +13,7 @@ import { formatMonthLabel, monthBounds, monthOf, todayInTimeZone } from "@/lib/d
 import { EMPTY_FILTERS } from "@/lib/transaction-filters"
 import { requireSession } from "@/server/auth/session"
 import { getPreferences } from "@/server/data/preferences"
+import { syncRecurrences } from "@/server/data/recurrences"
 import { getBalanceTotals, getPeriodSummary, listTransactions } from "@/server/data/transactions"
 
 export const metadata: Metadata = { title: "Início" }
@@ -21,6 +22,8 @@ export default async function InicioPage() {
   const { user } = await requireSession()
   const prefs = await getPreferences(user.id)
   const today = todayInTimeZone(prefs.timezone)
+  // Recurring occurrences due today appear even before the daily cron runs.
+  await syncRecurrences(user.id, today)
   const month = monthOf(today)
   const { start, end } = monthBounds(month)
   const [balance, summary, recent] = await Promise.all([

@@ -7,6 +7,7 @@ import { requireSession } from "@/server/auth/session"
 import { listAccounts } from "@/server/data/accounts"
 import { getInvoiceView } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
+import { syncRecurrences } from "@/server/data/recurrences"
 
 export const metadata: Metadata = { title: "Fatura do cartão" }
 
@@ -17,6 +18,8 @@ export default async function CartaoPage({ params, searchParams }: PageProps<"/c
   const [{ id }, query, prefs] = await Promise.all([params, searchParams, getPreferences(user.id)])
   if (!UUID.test(id)) notFound()
   const today = todayInTimeZone(prefs.timezone)
+  // Recurring occurrences due today appear even before the daily cron runs.
+  await syncRecurrences(user.id, today)
   const month = typeof query.fatura === "string" && isIsoMonth(query.fatura) ? query.fatura : null
   const [view, accounts] = await Promise.all([
     getInvoiceView(user.id, id, month, today),

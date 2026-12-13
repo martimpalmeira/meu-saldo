@@ -20,6 +20,8 @@ type OpenOptions = {
   type?: TransactionKind
   accountId?: string
   cardId?: string
+  /** Opens with "Repetir: todo mês" already chosen ("Nova recorrência"). */
+  repeat?: boolean
   edit?: TransactionDraft
 }
 
@@ -76,6 +78,7 @@ function newDraft(data: TransactionFormData, options: OpenOptions): TransactionD
     accountId: preferred?.id ?? null,
     creditCardId: card?.id ?? null,
     installments: 1,
+    repeat: options.repeat ? "monthly-1" : "none",
     fromAccountId: preferred?.id ?? null,
     toAccountId: active.find((a) => a.id !== preferred?.id)?.id ?? null,
   }
@@ -168,15 +171,17 @@ export function QuickAddButton({
   kind,
   accountId,
   cardId,
+  repeat,
   ...props
 }: React.ComponentProps<typeof Button> & {
   kind?: TransactionKind
   accountId?: string
   cardId?: string
+  repeat?: boolean
 }) {
   const { open } = useQuickAdd()
   return (
-    <Button onClick={() => open({ type: kind, accountId, cardId })} {...props}>
+    <Button onClick={() => open({ type: kind, accountId, cardId, repeat })} {...props}>
       <Plus aria-hidden data-icon="inline-start" />
       {children}
     </Button>

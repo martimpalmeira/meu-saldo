@@ -1,10 +1,11 @@
 "use client"
 
-import { ArrowLeftRight, Clock } from "lucide-react"
+import { ArrowLeftRight, Clock, Repeat } from "lucide-react"
 import { useQuickAdd } from "@/components/forms/quick-add"
 import { IconChip } from "@/components/shared/icon-chip"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { describeSchedule } from "@/lib/recurrence"
 import { cn } from "@/lib/utils"
 import type { TransactionListItem } from "@/server/data/transactions"
 import { SignedAmount } from "./signed-amount"
@@ -33,6 +34,16 @@ export function draftFromItem(item: TransactionListItem): TransactionDraft {
         ? { number: item.installmentNumber, total: item.installmentTotal }
         : null,
     paymentLocked: isPayment,
+    recurrence:
+      item.recurrenceFrequency && item.recurrenceInterval && item.recurrenceStartDate
+        ? {
+            label: describeSchedule({
+              frequency: item.recurrenceFrequency,
+              interval: item.recurrenceInterval,
+              startDate: item.recurrenceStartDate,
+            }),
+          }
+        : null,
     fromAccountId: item.type === "transfer" ? transferFrom : item.accountId,
     toAccountId: item.type === "transfer" ? transferTo : null,
   }
@@ -119,6 +130,12 @@ export function TransactionRow({
           <span className="block truncate font-medium">{title}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="truncate">{subtitle(item)}</span>
+            {item.recurringRuleId ? (
+              <span className="inline-flex items-center gap-1" title="Lançamento recorrente">
+                <Repeat aria-hidden className="size-3.5" />
+                <span className="sr-only">Recorrente</span>
+              </span>
+            ) : null}
             {item.status === "pending" ? (
               <Badge variant="outline" className="gap-1 border-warning/50 font-normal text-warning">
                 <Clock aria-hidden className="size-3" />

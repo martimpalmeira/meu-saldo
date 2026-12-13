@@ -84,6 +84,7 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Abrir o formulário: `useQuickAdd().open({ type?, accountId?, cardId?, edit? })` ou `<QuickAddButton kind="transfer">` / `<QuickAddButton cardId={id}>`.
 - Cartões: calendário puro em `lib/invoice.ts` (fatura = mês do vencimento). Linhas de cartão sempre têm `invoiceId` (`ensureInvoice`); depois de mexer em linhas de cartão chame `refreshInvoices` (`server/data/invoice-core.ts`). Totais de fatura são sempre calculados, nunca guardados. Pagamento = transferência conta → cartão (`payInvoice`).
 - Cron: um só, `/api/cron/daily` (`vercel.json`), protegido por `CRON_SECRET` (`isCronAuthorized`); cada tarefa precisa ser idempotente.
+- Recorrências: calendário puro em `lib/recurrence.ts` (ocorrência n calculada da data inicial). Dados em `server/data/recurrences.ts`: ocorrências são lançamentos com `recurringRuleId` (único por regra e data), criadas pelo cron e por `syncRecurrences(userId, today)` nas páginas com dinheiro. Editar/excluir ocorrência usa o mesmo `scope` das parcelas ("single" / "following" / "all" = todas as futuras). `endedOn` = encerrada (desfazer reabre); `endDate` = "até quando".
 
 ## Autenticação
 

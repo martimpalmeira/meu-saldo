@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { isIsoDate } from "@/lib/dates"
+import { FREQUENCIES } from "@/lib/recurrence"
 import { centsSchema } from "./finance"
 
 /** Shared by the quick-add form (client) and the Server Actions (server). Messages in pt-BR. */
@@ -67,9 +68,30 @@ const optionalIdSchema = z
 
 export const MAX_INSTALLMENTS = 48
 
-/** Scope of an edit or deletion of an installment (spec 6.3). */
+const REPEAT_END_MESSAGE = "A data final da repetição precisa ser depois da data do lançamento."
+function repeatEndsAfterStart(v: { date: string; repeat: { endDate: string | null } | null }) {
+  return !v.repeat?.endDate || v.repeat.endDate >= v.date
+}
+
+/**
+ * Scope of an edit or deletion of an installment (spec 6.3) or of a recurring occurrence
+ * (spec 6.4: "só esta", "esta e as próximas", "todas as futuras").
+ */
 export const INSTALLMENT_SCOPES = ["single", "following", "all"] as const
 export type InstallmentScope = (typeof INSTALLMENT_SCOPES)[number]
+
+/** "Repetir" (spec 6.4): the transaction becomes the first occurrence of a recurring rule. */
+export const repeatSchema = z
+  .object({
+    frequency: z.enum(FREQUENCIES, "Escolha de quanto em quanto tempo repete."),
+    interval: z.number().int().min(1).max(12, "Escolha um intervalo de até 12."),
+    endDate: isoDateSchema.nullish().transform((v) => v ?? null),
+    autoMarkAsPaid: z.boolean().default(false),
+  })
+  .nullish()
+  .transform((v) => v ?? null)
+
+export type RepeatInput = NonNullable<z.output<typeof repeatSchema>>
 
 export const transactionInputSchema = z.discriminatedUnion("type", [
   // An expense is paid from an account or bought on a card (then it may have installments).
@@ -86,6 +108,7 @@ export const transactionInputSchema = z.discriminatedUnion("type", [
         .min(1, "Escolha o número de parcelas.")
         .max(MAX_INSTALLMENTS, `Parcele em no máximo ${MAX_INSTALLMENTS} vezes.`)
         .default(1),
+      repeat: repeatSchema,
     })
     .refine((v) => (v.accountId === null) !== (v.creditCardId === null), {
       path: ["accountId"],
@@ -98,13 +121,21 @@ export const transactionInputSchema = z.discriminatedUnion("type", [
     .refine((v) => v.amountCents >= BigInt(v.installments), {
       path: ["installments"],
       message: "Cada parcela precisa ter pelo menos R$ 0,01.",
-    }),
-  z.object({
-    type: z.literal("income"),
-    ...common,
-    categoryId: categoryIdSchema,
-    accountId: accountIdSchema,
-  }),
+    })
+    .refine((v) => v.repeat === null || v.installments === 1, {
+      path: ["repeat"],
+      message: "Uma compra parcelada não pode repetir. Escolha uma das duas opções.",
+    })
+    .refine(repeatEndsAfterStart, { path: ["repeat"], message: REPEAT_END_MESSAGE }),
+  z
+    .object({
+      type: z.literal("income"),
+      ...common,
+      categoryId: categoryIdSchema,
+      accountId: accountIdSchema,
+      repeat: repeatSchema,
+    })
+    .refine(repeatEndsAfterStart, { path: ["repeat"], message: REPEAT_END_MESSAGE }),
   z
     .object({
       type: z.literal("transfer"),

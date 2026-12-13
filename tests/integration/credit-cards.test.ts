@@ -72,6 +72,7 @@ async function setup(closingDay = 25, dueDay = 5) {
       accountId: null,
       creditCardId: card.id,
       installments,
+      repeat: null,
       ...extra,
     }) as TransactionInput
   return { userId, bank, card, food, purchase }

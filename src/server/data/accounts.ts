@@ -6,6 +6,7 @@ import { type accountSchema } from "@/lib/validators/finance"
 import { db } from "@/server/db"
 import { creditCard, financialAccount, transaction } from "@/server/db/schema"
 import { NotFoundError, UserFacingError } from "@/server/errors"
+import { rulesUsing } from "./recurrences"
 import { getBalanceTotals } from "./transactions"
 
 /*
@@ -89,6 +90,11 @@ export async function deleteAccount(userId: string, id: string) {
     if (used) {
       throw new UserFacingError(
         "Essa conta tem lançamentos. Para tirá-la da lista sem perder o histórico, use Arquivar.",
+      )
+    }
+    if (await rulesUsing(tx, userId, { accountId: id })) {
+      throw new UserFacingError(
+        "Essa conta é usada numa recorrência. Troque ou exclua a recorrência na tela Recorrentes antes.",
       )
     }
     const groups = tx

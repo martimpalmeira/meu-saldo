@@ -23,7 +23,13 @@ import { splitInstallments } from "@/lib/money"
 import { periodRange, type TransactionFilters } from "@/lib/transaction-filters"
 import type { InstallmentScope, TransactionInput } from "@/lib/validators/transactions"
 import { db } from "@/server/db"
-import { category, creditCard, financialAccount, transaction } from "@/server/db/schema"
+import {
+  category,
+  creditCard,
+  financialAccount,
+  recurringRule,
+  transaction,
+} from "@/server/db/schema"
 import type { CategoryKind, TransactionStatus } from "@/server/db/schema/finance"
 import { NotFoundError, UserFacingError } from "@/server/errors"
 import {
@@ -33,6 +39,13 @@ import {
   refreshInvoices,
   requireCard,
 } from "./invoice-core"
+import {
+  catchUpRule,
+  createRule,
+  endRuleFrom,
+  occurrencesInScope,
+  reopenRulesFor,
+} from "./recurrences"
 
 /*
  * Transactions (spec 5, 6.2, 6.3, 7.4). Every query filters by the session's userId and skips
@@ -40,7 +53,8 @@ import {
  * source account and the "in" row on the destination; both are always changed together.
  * Card purchases point to an invoice; an installment purchase is one row per installment
  * (sharing installmentGroupId), each in the following invoice. Invoice payments are transfers
- * whose "in" leg is on the card.
+ * whose "in" leg is on the card. Occurrences of a recurring rule point to it (recurringRuleId);
+ * edits and deletions on them may reach the other occurrences and the rule (spec 6.4).
  */
 
 export type TransactionRow = typeof transaction.$inferSelect
@@ -277,6 +291,43 @@ async function installmentsInScope(
   return [...result]
 }
 
+/** Postgres unique violation (possibly wrapped by Drizzle). */
+function isUniqueViolation(error: unknown): boolean {
+  const code = (e: unknown) =>
+    typeof e === "object" && e !== null && "code" in e ? (e as { code: unknown }).code : null
+  return (
+    code(error) === "23505" ||
+    (typeof error === "object" &&
+      error !== null &&
+      "cause" in error &&
+      code(error.cause) === "23505")
+  )
+}
+
+/**
+ * Occurrences of recurring rules reached by a deletion in `scope` ("esta e as próximas" or
+ * "todas as futuras"); those rules end on the date of the occurrence the user picked.
+ */
+async function recurringInScope(
+  ex: Executor,
+  userId: string,
+  ids: string[],
+  scope: InstallmentScope,
+) {
+  if (scope === "single") return []
+  const rows = await ex
+    .select({ id: transaction.id, ruleId: transaction.recurringRuleId, date: transaction.date })
+    .from(transaction)
+    .where(and(alive(userId), inArray(transaction.id, ids), isNotNull(transaction.recurringRuleId)))
+  const result: string[] = []
+  for (const r of rows) {
+    const reached = await occurrencesInScope(ex, userId, r.ruleId!, r.date, scope)
+    result.push(...reached.map((o) => o.id))
+    await endRuleFrom(ex, userId, r.ruleId!, r.date)
+  }
+  return result
+}
+
 /** Removes for good the rows deleted more than a day ago (undo window is over). */
 export async function purgeDeleted(ex: Executor, userId: string) {
   await ex
@@ -292,13 +343,45 @@ export async function purgeDeleted(ex: Executor, userId: string) {
 
 /* ------------------------------------------------------------------ mutations */
 
+/**
+ * Creates a transaction. With "Repetir" it becomes the first occurrence of a new recurring rule,
+ * and the occurrences already due (start date in the past) are created too; all are returned,
+ * so "Desfazer" removes everything.
+ */
 export async function createTransaction(userId: string, input: TransactionInput) {
   return db.transaction(async (tx) => {
     await validateRefs(tx, userId, input)
-    const rows = await tx
-      .insert(transaction)
-      .values(await rowsFor(tx, userId, input))
-      .returning()
+    let values = await rowsFor(tx, userId, input)
+    let ruleId: string | null = null
+    if (input.type !== "transfer" && input.repeat) {
+      const rule = await createRule(
+        tx,
+        userId,
+        {
+          type: input.type,
+          amountCents: input.amountCents,
+          date: input.date,
+          description: input.description,
+          notes: input.notes,
+          tags: input.tags,
+          categoryId: input.categoryId,
+          accountId: input.accountId,
+          creditCardId: cardOf(input),
+        },
+        input.repeat,
+      )
+      ruleId = rule.id
+      values = values.map((v) => ({ ...v, recurringRuleId: rule.id }))
+    }
+    let rows = await tx.insert(transaction).values(values).returning()
+    if (ruleId) {
+      await catchUpRule(tx, userId, ruleId)
+      rows = await tx
+        .select()
+        .from(transaction)
+        .where(and(alive(userId), eq(transaction.recurringRuleId, ruleId)))
+        .orderBy(transaction.date)
+    }
     await refreshInvoices(tx, userId, rows.map((r) => r.invoiceId).filter(notNull))
     return rows
   })
@@ -333,7 +416,9 @@ export async function updateTransaction(
     const touched = new Set(group.map((r) => r.invoiceId).filter(notNull))
 
     let rows: TransactionRow[]
-    if (first.installmentGroupId) {
+    if (first.recurringRuleId) {
+      rows = await updateOccurrences(tx, userId, first, input, scope, touched)
+    } else if (first.installmentGroupId) {
       rows = await updateInstallments(tx, userId, first, input, scope)
     } else {
       const wasTransfer = first.type === "transfer"
@@ -412,6 +497,109 @@ async function updateInPlace(
     .returning()
 }
 
+/**
+ * Edits occurrences of a recurring rule. "single": only this one. "following" / "all": the
+ * occurrences in scope (see occurrencesInScope) and the rule itself, so the next ones are
+ * created with the new values. Amount, description, category, notes, tags and the account or
+ * card go to all of them; a new date (and the paid/pending choice) only to this one.
+ */
+async function updateOccurrences(
+  tx: Executor,
+  userId: string,
+  row: TransactionRow,
+  input: TransactionInput,
+  scope: InstallmentScope,
+  touched: Set<string>,
+) {
+  if (
+    input.type === "transfer" ||
+    input.type !== row.type ||
+    (input.type === "expense" && input.installments > 1)
+  ) {
+    throw new UserFacingError(
+      "Num lançamento recorrente não dá para mudar o tipo nem parcelar. Encerre a recorrência e lance de novo.",
+    )
+  }
+  const ruleId = row.recurringRuleId!
+  const cardId = cardOf(input)
+  const card = cardId ? await requireCard(tx, userId, cardId, true) : null
+  const targets =
+    scope === "single" ? [row] : await occurrencesInScope(tx, userId, ruleId, row.date, scope)
+  if (!targets.some((t) => t.id === row.id)) targets.push(row)
+
+  for (const t of targets) {
+    if (t.invoiceId) touched.add(t.invoiceId)
+    const isThis = t.id === row.id
+    const date = isThis ? input.date : t.date
+    let source
+    if (card) {
+      const invoice = await ensureInvoice(tx, userId, card.id, invoiceForPurchase(card, date))
+      touched.add(invoice.id)
+      source = {
+        accountId: null,
+        creditCardId: card.id,
+        invoiceId: invoice.id,
+        reportDate: invoice.dueDate,
+        status: "paid" as const,
+      }
+    } else {
+      source = {
+        accountId: input.accountId,
+        creditCardId: null,
+        invoiceId: null,
+        reportDate: date,
+        status: isThis ? input.status : t.status,
+      }
+    }
+    try {
+      await tx
+        .update(transaction)
+        .set({
+          amountCents: input.amountCents,
+          description: input.description,
+          notes: input.notes,
+          tags: input.tags,
+          categoryId: input.categoryId,
+          date,
+          ...source,
+        })
+        .where(and(eq(transaction.userId, userId), eq(transaction.id, t.id)))
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new UserFacingError("Essa recorrência já tem um lançamento nesse dia.")
+      }
+      throw error
+    }
+  }
+
+  if (scope !== "single") {
+    await tx
+      .update(recurringRule)
+      .set({
+        amountCents: input.amountCents,
+        description: input.description,
+        notes: input.notes,
+        tags: input.tags,
+        categoryId: input.categoryId,
+        accountId: card ? null : input.accountId,
+        creditCardId: card?.id ?? null,
+      })
+      .where(and(eq(recurringRule.userId, userId), eq(recurringRule.id, ruleId)))
+  }
+  return tx
+    .select()
+    .from(transaction)
+    .where(
+      and(
+        alive(userId),
+        inArray(
+          transaction.id,
+          targets.map((t) => t.id),
+        ),
+      ),
+    )
+}
+
 async function updateInstallments(
   tx: Executor,
   userId: string,
@@ -459,7 +647,9 @@ export async function deleteTransactions(
   scope: InstallmentScope = "single",
 ) {
   return db.transaction(async (tx) => {
-    const all = await expandIds(tx, userId, await installmentsInScope(tx, userId, ids, scope))
+    const scoped = await installmentsInScope(tx, userId, ids, scope)
+    const recurring = await recurringInScope(tx, userId, ids, scope)
+    const all = await expandIds(tx, userId, [...new Set([...scoped, ...recurring])])
     if (all.length === 0) throw new NotFoundError("Não encontramos esses lançamentos.")
     await purgeDeleted(tx, userId)
     await tx
@@ -482,6 +672,7 @@ export async function restoreTransactions(userId: string, ids: string[]) {
       .set({ deletedAt: null })
       .where(and(eq(transaction.userId, userId), inArray(transaction.id, all)))
     await refreshInvoices(tx, userId, await invoicesOf(tx, userId, all))
+    await reopenRulesFor(tx, userId, all)
     return all
   })
 }
@@ -634,6 +825,10 @@ function selectList(where: SQL | undefined, limit: number) {
       installmentGroupId: transaction.installmentGroupId,
       installmentNumber: transaction.installmentNumber,
       installmentTotal: transaction.installmentTotal,
+      recurringRuleId: transaction.recurringRuleId,
+      recurrenceFrequency: recurringRule.frequency,
+      recurrenceInterval: recurringRule.interval,
+      recurrenceStartDate: recurringRule.startDate,
     })
     .from(transaction)
     .leftJoin(
@@ -671,6 +866,13 @@ function selectList(where: SQL | undefined, limit: number) {
     .leftJoin(
       otherCard,
       and(eq(otherCard.userId, otherLeg.userId), eq(otherCard.id, otherLeg.creditCardId)),
+    )
+    .leftJoin(
+      recurringRule,
+      and(
+        eq(recurringRule.userId, transaction.userId),
+        eq(recurringRule.id, transaction.recurringRuleId),
+      ),
     )
     .where(where)
     .orderBy(desc(transaction.date), desc(transaction.id))
@@ -876,8 +1078,15 @@ export async function getCategoryUsage(userId: string) {
     .from(transaction)
     .where(and(alive(userId), isNotNull(transaction.categoryId)))
     .groupBy(transaction.categoryId)
+  // Recurring rules count too: deleting their category also needs a new home for them.
+  const rules = await db
+    .select({ categoryId: recurringRule.categoryId, count: sql<number>`COUNT(*)::int` })
+    .from(recurringRule)
+    .where(eq(recurringRule.userId, userId))
+    .groupBy(recurringRule.categoryId)
   const usage: Record<string, number> = {}
   for (const r of rows) if (r.categoryId) usage[r.categoryId] = r.count
+  for (const r of rules) usage[r.categoryId] = (usage[r.categoryId] ?? 0) + r.count
   return usage
 }
 

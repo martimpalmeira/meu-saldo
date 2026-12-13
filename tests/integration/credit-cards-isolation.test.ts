@@ -92,6 +92,7 @@ async function setup() {
       accountId: null,
       creditCardId: cardId,
       installments: 2,
+      repeat: null,
     }) as TransactionInput
   const [anaPurchase] = await createTransaction(anaId, purchase(anaId, anaCard.id, anaCategory.id))
   const month = invoiceForPurchase(anaCard, today).referenceMonth

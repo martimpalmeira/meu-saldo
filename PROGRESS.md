@@ -9,7 +9,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 2: Contas, categorias e onboarding** (2026-12-12)
 - [x] **Fase 3: Transações** (2026-12-13)
 - [x] **Fase 4: Cartões, faturas e parcelamento** (2026-12-13)
-- [ ] Fase 5: Recorrências
+- [x] **Fase 5: Recorrências** (2026-12-13)
 - [ ] Fase 6: Orçamentos, metas e notificações
 - [ ] Fase 7: Dashboard e relatórios
 - [ ] Fase 8: Exportações
@@ -78,6 +78,17 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Cron diário** `/api/cron/daily` (Vercel Cron, `vercel.json`, protegido por `CRON_SECRET` com comparação em tempo constante): fecha as faturas no dia do fechamento, no fuso de cada usuário. Idempotente.
 - Testes: 218 unitários/componentes (calendário da fatura com bordas, cron), 84 de integração (aceite: R$ 100 em 3x no dia do fechamento cai nas 3 faturas seguintes; pagar reduz a conta; pagamento parcial; limite; escopo das parcelas; troca conta ↔ cartão; cron no fuso do usuário; **isolamento** de cartões, faturas e pagamentos em dados, actions e banco) e 32 E2E (compra parcelada → pagar fatura, desktop e celular).
 
+### Fase 5: o que foi entregue
+
+- Tabela `recurring_rule` (migração `0005`) e coluna `recurringRuleId` em `transaction`, com **restrição única `(recurringRuleId, date)`** (idempotência, spec 6.4) e FKs compostas por usuário.
+- **Calendário puro** (`lib/recurrence.ts`, testado): semanal, mensal e anual, "a cada N"; cada ocorrência é calculada a partir da data inicial, então **aluguel no dia 31 cai em 28/02 e volta para 31/03**; 29/02 em anos não bissextos = 28/02. Texto amigável ("Todo mês, dia 31", "Toda semana, aos domingos") e média mensal.
+- **"Repetir" no lançamento rápido** (despesa na conta ou no cartão, receita): toda semana, a cada 2 semanas, todo mês, a cada 2/3/6 meses, todo ano; "até quando" opcional; "marcar os próximos como pagos sozinhos". O lançamento é a 1ª ocorrência; se a data é no passado, as que já venceram entram na hora. "Desfazer" remove tudo e encerra a regra.
+- **Geração:** o cron diário (`/api/cron/daily`) cria as ocorrências cuja data chegou, no fuso de cada usuário, como **pendentes** (ou pagas, se pedido; no cartão, sempre na fatura certa). As telas com dinheiro também colocam em dia ao abrir (`syncRecurrences`), então nada depende do cron ter rodado. Rodar duas vezes (ou ao mesmo tempo) não duplica: regra travada durante a geração + restrição única.
+- **Editar/excluir uma ocorrência** pergunta "só esta", "esta e as próximas" ou "todas as futuras"; a linha mostra o ícone de recorrente.
+- **Tela Recorrentes** (`/recorrentes`): gastos e receitas fixos por mês (média), lista com próxima data, valor e frequência, próximos 30 dias, editar, pausar/retomar, encerrar e excluir; encerradas num grupo à parte.
+- Contas, cartões e categorias usados por uma regra: excluir conta/cartão é bloqueado com explicação; mesclar/excluir categoria leva as regras junto.
+- Testes: 223 unitários/componentes (calendário com dia 31, bissexto, "a cada N", fim, textos, média), 99 de integração (aceite: cron duas vezes e em paralelo não duplica; aluguel dia 31 em fevereiro; escopos de edição e exclusão; desfazer reabre a regra; pausar, encerrar, editar a regra; totais; **isolamento** em dados, actions e banco) e 34 E2E (repetir semanal → editar "esta e as próximas" → pausar → encerrar, desktop e celular).
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -135,6 +146,16 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Pagamento de fatura não é editável no formulário comum, só excluível | Pagar de novo na tela do cartão mantém as checagens (valor máximo, fatura certa). |
 | 2026-12-13 | Pagamento acima do que falta é recusado; a checagem trava a fatura (`FOR UPDATE`) | Dois pagamentos ao mesmo tempo não passam juntos. |
 | 2026-12-13 | E-mail em arquivo (E2E) gravado de forma atômica (arquivo temporário + rename) | Achado no E2E: com mais testes em paralelo, o teste às vezes lia o e-mail pela metade. |
+| 2026-12-13 | Regra recorrente = modelo + calendário; ocorrências são lançamentos comuns criados na data (não antes) | Saldo e relatórios só contam o que já chegou; as futuras aparecem calculadas em "Próximos 30 dias". |
+| 2026-12-13 | Ocorrências calculadas sempre a partir da data inicial (n-ésima), nunca da anterior | Evita que o dia 31 "escorregue" para 28 depois de fevereiro. |
+| 2026-12-13 | Geração também ao abrir as telas com dinheiro, além do cron | Funciona sem o cron (desenvolvimento, atraso da Vercel); é idempotente. |
+| 2026-12-13 | Escopos numa ocorrência: "esta e as próximas" = esta, as seguintes já lançadas e a regra; "todas as futuras" = isso **mais as pendentes de antes**; as já pagas antes dela nunca mudam. A data muda só na ocorrência editada; tipo e parcelamento não mudam | Pagas são histórico; pendentes ainda são "contas a vir". Para mudar o calendário, edite a regra na tela Recorrentes. |
+| 2026-12-13 | Excluir "esta e as próximas"/"todas as futuras" encerra a regra (coluna `endedOn`, separada do "até quando"); "Desfazer" reabre | Guardar o encerramento à parte deixa o desfazer exato, sem perder a data final escolhida. |
+| 2026-12-13 | Editar a regra muda só os próximos lançamentos; mudar a frequência ou a próxima data recomeça o calendário nessa data | Os já lançados se editam pela lista de transações, com escopo. |
+| 2026-12-13 | Pausar não cria nada; retomar segue de hoje em diante (o período pausado é pulado) | É o que se espera de "pausar uma assinatura". |
+| 2026-12-13 | Excluir uma regra mantém os lançamentos que ela criou (só perdem o vínculo) | Histórico de dinheiro nunca some sem o usuário pedir. |
+| 2026-12-13 | Conta ou cartão usado por uma regra não pode ser excluído | A regra criaria lançamentos sem destino; troque a conta na regra ou exclua a regra antes. |
+| 2026-12-13 | Até 400 ocorrências por regra a cada execução | Uma regra semanal começando anos atrás termina de se pôr em dia nas execuções seguintes, sem travar o cron. |
 | 2026-12-13 | Um cron só (`/api/cron/daily`) para todas as tarefas diárias | O plano gratuito da Vercel limita o número de crons; recorrências (Fase 5) entram no mesmo. |
 
 ## Pendências

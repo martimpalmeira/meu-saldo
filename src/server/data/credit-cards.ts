@@ -23,6 +23,7 @@ import {
   userPreferences,
 } from "@/server/db/schema"
 import { NotFoundError, UserFacingError } from "@/server/errors"
+import { rulesUsing } from "./recurrences"
 import {
   ensureInvoice,
   invoicePaidSql,
@@ -138,6 +139,11 @@ export async function deleteCreditCard(userId: string, id: string) {
     if (used) {
       throw new UserFacingError(
         "Esse cartão tem lançamentos. Para tirá-lo da lista sem perder o histórico, use Arquivar.",
+      )
+    }
+    if (await rulesUsing(tx, userId, { creditCardId: id })) {
+      throw new UserFacingError(
+        "Esse cartão é usado numa recorrência. Troque ou exclua a recorrência na tela Recorrentes antes.",
       )
     }
     // Deleted rows still in the undo window go for good (with the account leg of payments).
