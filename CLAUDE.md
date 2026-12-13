@@ -102,6 +102,14 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Usuário demo: `pnpm db:seed` (`server/services/demo-user.ts`). Para olhar as telas sem tocar no Neon: semeie o banco E2E e use a configuração `meu-saldo-preview` do `.claude/launch.json` (build de produção na porta 3102).
 - Elementos irmãos nunca podem ter a mesma `key` (um `PeriodPicker` e um `Suspense` com a mesma chave deixaram a barra de período duplicada).
 
+## Exportações (Fase 8 em diante)
+
+- Formato pt-BR puro em `lib/export/csv.ts` (`toCsv`, `brNumber`, `brDate`; texto protegido contra fórmula) e nomes de arquivo em `lib/export/file-names.ts`.
+- Route Handlers de download começam por `guardExport(kind)` (`server/export/guard.ts`: sessão + rate limit, porque o proxy não cobre `/api`) e respondem com `downloadHeaders`. No cliente, use `<DownloadButton>` (fetch + aviso de erro), não link direto.
+- PDF: `server/reports/pdf/` (react-pdf, importado sob demanda na rota). Gráficos com primitivas SVG do react-pdf; nada só por cor (impressão P&B). Fonte lida de `node_modules/@fontsource/...` e incluída no build em `next.config.ts`.
+- LGPD: `collectUserData`/`buildUserDataZip` (`server/export/user-data.ts`) nunca incluem senha, segredos do 2FA ou tokens. Tabela nova com `userId`? Acrescente-a ali. Exclusão: `deleteAccountAction` (`server/actions/account.ts`) → `deleteUserAccount` (cascata).
+- Arquivos `"use server"` só podem exportar funções assíncronas (uma constante exportada quebra o build, mas não o typecheck nem os testes).
+
 ## Autenticação
 
 - Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.

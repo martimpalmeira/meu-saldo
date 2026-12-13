@@ -804,6 +804,7 @@ function selectList(where: SQL | undefined, limit: number) {
       direction: transaction.direction,
       amountCents: transaction.amountCents,
       date: transaction.date,
+      reportDate: transaction.reportDate,
       description: transaction.description,
       notes: transaction.notes,
       status: transaction.status,
@@ -877,6 +878,29 @@ function selectList(where: SQL | undefined, limit: number) {
     .where(where)
     .orderBy(desc(transaction.date), desc(transaction.id))
     .limit(limit)
+}
+
+/** Upper bound for one export; far above years of daily use, it only stops runaway queries. */
+export const EXPORT_LIMIT = 100_000
+
+/**
+ * Live transactions for the CSV and LGPD exports, oldest first, a transfer once (its "out" row).
+ * With a range, filters by `reportDate` like the reports, so the CSV matches the report totals.
+ */
+export async function listTransactionsForExport(
+  userId: string,
+  range?: { from: IsoDate; to: IsoDate },
+) {
+  const rows = await selectList(
+    and(
+      alive(userId),
+      or(ne(transaction.type, "transfer"), eq(transaction.direction, "out")),
+      range ? gte(transaction.reportDate, range.from) : undefined,
+      range ? lte(transaction.reportDate, range.to) : undefined,
+    ),
+    EXPORT_LIMIT,
+  )
+  return rows.reverse()
 }
 
 export type Cursor = { date: IsoDate; id: string }

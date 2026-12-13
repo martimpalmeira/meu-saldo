@@ -17,7 +17,10 @@ export type RateResult = { allowed: boolean; retryAfter: number }
 export const RATE_LIMITS = {
   sendEmail: { window: 600, max: 5 },
   securityAction: { window: 600, max: 10 },
-  export: { window: 3600, max: 10 },
+  /** PDF and CSV of a report: several periods in a row is normal use. */
+  export: { window: 3600, max: 30 },
+  /** Full LGPD export (ZIP with everything): heavier, rarely needed. */
+  dataExport: { window: 3600, max: 5 },
   /** Everyday writes (accounts, categories...): generous, only stops abuse. */
   mutation: { window: 60, max: 120 },
 } satisfies Record<string, RateRule>

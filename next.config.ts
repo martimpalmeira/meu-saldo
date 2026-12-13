@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
   // rendered per request, and the Next.js docs list PPR as incompatible with nonces.
   typedRoutes: true,
   poweredByHeader: false,
+  // The report PDF reads the brand font from disk (src/server/reports/pdf/theme.ts).
+  outputFileTracingIncludes: {
+    "/api/relatorios/pdf": [
+      "./node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-*-normal.woff",
+    ],
+  },
   reactStrictMode: true,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }]

@@ -12,7 +12,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 5: Recorrências** (2026-12-13)
 - [x] **Fase 6: Orçamentos, metas e notificações** (2026-12-13)
 - [x] **Fase 7: Dashboard e relatórios** (2026-12-13)
-- [ ] Fase 8: Exportações
+- [x] **Fase 8: Exportações** (2026-12-13)
 - [ ] Fase 9: PWA, polimento e acessibilidade
 - [ ] Fase 10: Hardening, testes finais e deploy
 
@@ -108,6 +108,15 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - Agregações em SQL (somas agrupadas por categoria, mês ou dia, com os índices `(userId, reportDate)` / `(userId, date)`).
 - Testes: 239 unitários/componentes (período: padrão, ida e volta na URL, limites, período anterior; cada regra de insight), 123 de integração (**aceite: cada número dos relatórios do usuário demo conferido com uma conta independente** em 5 períodos; evolução, ritmo, parcelas comprometidas, orçamento × realizado; próximas contas; isolamento) e 40 E2E (despesa aparece no Início e nos relatórios, rosca leva às transações filtradas, troca de período), no desktop e no celular.
 
+### Fase 8: o que foi entregue
+
+- **PDF do relatório** (botão "Baixar PDF" em Relatórios, qualquer período): gerado no servidor com `@react-pdf/renderer`, carregado só quando alguém pede. Capa com logo, período e os três números do período; resumo com variação (seta e sinal, nunca só cor); dicas com etiqueta escrita ("Atenção", "Dica", "Boa notícia"); evolução de 12 meses; rosca e tabela de categorias com subcategorias; orçamento × realizado; 10 maiores despesas; rodapé com data de geração e "Página X de Y". Fonte da marca, A4, e legível impresso em preto e branco (receitas em barra cheia, despesas em barra clara com contorno, valores sempre escritos). Nome: `meu-saldo-relatorio-2026-12.pdf` (trimestre `2026-T4`, ano `2026`, intervalo `2026-03-05-a-2026-04-20`).
+- **CSV das transações do período** ("Transações (CSV)"): separador `;`, UTF-8 com BOM, quebras de linha CRLF, valores `-1.234,56` e datas `31/12/2026`, para abrir direto no Excel em português. Colunas: data, data no relatório, descrição, tipo, categoria, subcategoria, conta ou cartão, destino (transferências), valor, situação, parcela, etiquetas e observações. Textos que começam com `= + - @` ganham um apóstrofo (não viram fórmula).
+- **Seus dados** (`/configuracoes/dados`, LGPD): "Baixar meus dados" gera um ZIP com `LEIA-ME.txt`, `meus-dados.json` (tudo, valores em centavos) e planilhas CSV (transações, contas com saldo atual, cartões, categorias, recorrências, orçamentos, metas e movimentos das metas). Nunca entram senha, segredos do 2FA, códigos de backup nem tokens de sessão. Fica registrado no histórico de segurança.
+- **Excluir minha conta**: digitar "EXCLUIR" + senha, e também o código do app autenticador (ou um código de backup) se o 2FA estiver ligado. Conta só com Google: precisa ter entrado há no máximo 15 minutos (botão "Entrar de novo com o Google" no próprio diálogo). Apaga tudo na hora (cascata no banco), encerra a sessão e leva para "Sua conta foi excluída". O registro "conta excluída" fica no histórico, sem ligação com a pessoa.
+- Downloads feitos pelo app (não por link direto): mostram "Gerando…" e transformam erros (limite, sessão expirada) em aviso na tela. Rotas `/api/relatorios/pdf`, `/api/relatorios/csv` e `/api/meus-dados` validam a sessão (o proxy não passa por `/api`), aplicam limite (30 relatórios e 5 exportações completas por hora) e respondem com `Cache-Control: private, no-store`.
+- Testes: 246 unitários/componentes (CSV: BOM, `;`, aspas, quebras de linha, proteção contra fórmula, números e datas no formato brasileiro; nomes dos arquivos; variação %), 133 de integração (**aceite: CSV do usuário demo bate com os totais do relatório**; PDF válido com várias páginas, também para período vazio; ZIP com todos os arquivos, todas as transações e nenhum segredo; isolamento nas exportações; exclusão com senha, com 2FA, conta Google, sem sessão; só o próprio usuário some) e 44 E2E (baixar PDF e CSV e conferir o conteúdo; baixar os dados, errar a senha, excluir a conta e não conseguir mais entrar), no desktop e no celular.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -192,6 +201,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Insight de tendência só com média ≥ R$ 50/mês e diferença ≥ R$ 50 e 25% | Evita "+329%" em categorias quase sem gasto. |
 | 2026-12-13 | Cores de séries: receita azul e despesa laranja (tokens `--chart-income`/`--chart-expense`); verde/vermelho ficam para texto e ícones | Verde × vermelho reprova no teste de daltonismo (ΔE 5,7). |
 | 2026-12-13 | Seed do demo pela camada de dados real e com semente fixa; o mesmo gerador alimenta o teste de aceite | Dados realistas e reprodutíveis; o teste confere os relatórios contra uma conta independente. |
+| 2026-12-13 | CSV do período filtra por `reportDate`, como os relatórios, e traz as duas datas (compra e relatório) | Os totais do CSV batem com os do relatório; a coluna da compra continua lá para quem procura pela data do cartão. |
+| 2026-12-13 | No CSV, despesas negativas e receitas positivas; transferência aparece uma vez, com valor positivo e destino; pagamento de fatura com tipo "Pagamento de fatura" | Somar a coluna dá o resultado do período sem contar transferências. |
+| 2026-12-13 | PDF sempre no tema claro, com cores de categoria do tema claro | É feito para papel e para abrir em qualquer leitor. |
+| 2026-12-13 | Fonte do PDF vem do pacote `@fontsource/plus-jakarta-sans` (lida do disco, incluída no build por `outputFileTracingIncludes`) | Sem depender de baixar fonte na hora de gerar. |
+| 2026-12-13 | Exclusão de conta: senha (+ código 2FA, se ligado); conta só com Google precisa ter entrado há ≤ 15 min | O 2FA do Better Auth só existe para quem tem senha; para contas Google, entrar de novo é a prova de identidade. |
+| 2026-12-13 | Exclusão apaga na hora (sem período de carência) e registra `account_deleted` sem `userId` | A spec pede "apaga todos os dados"; o registro anônimo mantém o histórico de segurança coerente. |
+| 2026-12-13 | Exportação completa vai para o histórico de segurança (`data_exported`); PDF e CSV de relatório não | O ZIP tem tudo e é o evento sensível; relatório é uso do dia a dia. |
 
 ## Pendências
 
@@ -202,6 +218,8 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] Upload de foto de perfil (depende de Vercel Blob).
 - [x] Seed de demonstração para desenvolvimento (Fase 7: `pnpm db:seed`, usuário demo com 12 meses).
 - [x] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6: cartão 50/30/20 na tela de Orçamentos).
+- [ ] PDF: ao copiar texto do PDF, palavras com "fi"/"fl" saem sem uma letra (ligadura da fonte); a impressão e a leitura não são afetadas. Reavaliar se o `@react-pdf/renderer` permitir desligar ligaduras.
+- [ ] E-mail de confirmação depois da exclusão da conta (hoje só a tela de despedida).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
 
 - [x] Repositório no GitHub criado (`origin`, 2026-12-13).

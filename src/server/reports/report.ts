@@ -3,6 +3,7 @@ import "server-only"
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm"
 import { cache } from "react"
 import { fiftyThirtyTwenty } from "@/lib/money"
+import { percentChange } from "@/lib/percent"
 import {
   addMonths,
   daysBetween,
@@ -50,15 +51,7 @@ const toBig = (v: string | null | undefined) => BigInt(v ?? "0")
 const share = (part: bigint, total: bigint) =>
   total > 0n ? Number((part * 10000n) / total) / 100 : 0
 
-/** Percent change from `before` to `now` (null when there is nothing to compare with). */
-export function percentChange(now: bigint, before: bigint): number | null {
-  if (before === 0n) return null
-  const diff = now - before
-  const abs = diff < 0n ? -diff : diff
-  const base = before < 0n ? -before : before
-  const value = Number((abs * 1000n) / base) / 10
-  return diff < 0n ? -value : value
-}
+export { percentChange } from "@/lib/percent"
 
 export type ReportCategory = {
   id: string
