@@ -1,23 +1,36 @@
-import { Target } from "lucide-react"
 import type { Metadata } from "next"
-import { ComingSoon } from "@/components/shared/coming-soon"
-import { EmptyState } from "@/components/shared/empty-state"
+import { GoalsView } from "@/components/goals/goals-view"
 import { PageHeader } from "@/components/shared/page-header"
+import { todayInTimeZone } from "@/lib/dates"
+import { requireSession } from "@/server/auth/session"
+import { listAccounts } from "@/server/data/accounts"
+import { listGoals } from "@/server/data/goals"
+import { getPreferences } from "@/server/data/preferences"
 
 export const metadata: Metadata = { title: "Metas" }
 
-export default function Page() {
+export default async function MetasPage() {
+  const { user } = await requireSession()
+  const prefs = await getPreferences(user.id)
+  const today = todayInTimeZone(prefs.timezone)
+  const [goals, accounts] = await Promise.all([
+    listGoals(user.id, today),
+    listAccounts(user.id, { includeArchived: true }),
+  ])
   return (
     <div className="space-y-6">
       <PageHeader
         title="Metas"
-        description="Guarde dinheiro para o que importa para você."
-        actions={<ComingSoon phase="Fase 6" />}
+        description="Junte dinheiro para o que importa, um passo de cada vez."
       />
-      <EmptyState
-        icon={Target}
-        title="Nenhuma meta ainda"
-        description="Crie uma meta, como uma viagem ou uma reserva de emergência, e acompanhe seu progresso."
+      <GoalsView
+        goals={goals}
+        today={today}
+        accounts={accounts.map((a) => ({
+          id: a.id,
+          name: a.name,
+          archived: a.archivedAt !== null,
+        }))}
       />
     </div>
   )

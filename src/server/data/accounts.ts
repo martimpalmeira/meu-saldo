@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { type z } from "zod"
 import { type accountSchema } from "@/lib/validators/finance"
 import { db } from "@/server/db"
-import { creditCard, financialAccount, transaction } from "@/server/db/schema"
+import { creditCard, financialAccount, transaction, goal } from "@/server/db/schema"
 import { NotFoundError, UserFacingError } from "@/server/errors"
 import { rulesUsing } from "./recurrences"
 import { getBalanceTotals } from "./transactions"
@@ -72,7 +72,7 @@ export async function setAccountArchived(userId: string, id: string, archived: b
 /**
  * Deletes an account that has no transactions (spec 7.5: otherwise archive it, which keeps the
  * history). Deleted-but-restorable transactions of the account are purged with it, and cards
- * that used it as the default payment account lose that default.
+ * that used it as the default payment account (and goals linked to it) lose that link.
  */
 export async function deleteAccount(userId: string, id: string) {
   await db.transaction(async (tx) => {
@@ -120,6 +120,10 @@ export async function deleteAccount(userId: string, id: string) {
       .update(creditCard)
       .set({ defaultPaymentAccountId: null })
       .where(and(eq(creditCard.userId, userId), eq(creditCard.defaultPaymentAccountId, id)))
+    await tx
+      .update(goal)
+      .set({ linkedAccountId: null })
+      .where(and(eq(goal.userId, userId), eq(goal.linkedAccountId, id)))
     const deleted = await tx
       .delete(financialAccount)
       .where(and(eq(financialAccount.userId, userId), eq(financialAccount.id, id)))

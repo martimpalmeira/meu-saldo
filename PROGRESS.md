@@ -10,7 +10,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [x] **Fase 3: Transações** (2026-12-13)
 - [x] **Fase 4: Cartões, faturas e parcelamento** (2026-12-13)
 - [x] **Fase 5: Recorrências** (2026-12-13)
-- [ ] Fase 6: Orçamentos, metas e notificações
+- [x] Fase 6: Orçamentos, metas e notificações
 - [ ] Fase 7: Dashboard e relatórios
 - [ ] Fase 8: Exportações
 - [ ] Fase 9: PWA, polimento e acessibilidade
@@ -89,6 +89,15 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - Contas, cartões e categorias usados por uma regra: excluir conta/cartão é bloqueado com explicação; mesclar/excluir categoria leva as regras junto.
 - Testes: 223 unitários/componentes (calendário com dia 31, bissexto, "a cada N", fim, textos, média), 99 de integração (aceite: cron duas vezes e em paralelo não duplica; aluguel dia 31 em fevereiro; escopos de edição e exclusão; desfazer reabre a regra; pausar, encerrar, editar a regra; totais; **isolamento** em dados, actions e banco) e 34 E2E (repetir semanal → editar "esta e as próximas" → pausar → encerrar, desktop e celular).
 
+### Fase 6: o que foi entregue
+
+- Tabelas `budget`, `goal`, `goal_contribution` e `notification` (migração `0006`), todas com FKs compostas por usuário; orçamento único por (usuário, categoria, mês) e notificação única por (usuário, chave de dedupe).
+- **Orçamentos** (`/orcamentos?mes=AAAA-MM`): valor mensal por categoria principal (as subcategorias somam nela); orçado × gasto × restante com barra verde/âmbar/vermelha **e** porcentagem em texto; total do mês; "Pode gastar R$ X por dia" = (orçado − gasto) ÷ dias que faltam (contando hoje); navegação entre meses; "Copiar do mês anterior" e "Sugerir pela média" dos últimos 3 meses; lista "Sem orçamento" com "Definir"; cartão **50/30/20** com a renda informada no onboarding.
+- **Alertas de orçamento:** ao passar de 80% e de 100%, uma notificação por limite por mês, verificada depois de cada mudança em lançamentos (criar, editar, excluir, desfazer, status, recategorizar) e quando o cron lança recorrências.
+- **Metas** (`/metas`): cartões com ícone, anel de progresso, guardado/alvo, data-alvo, "Para chegar lá, guarde R$ X por mês" (restante ÷ meses que faltam, contando o atual); guardar e retirar, histórico com exclusão de registro; editar, arquivar/restaurar e excluir. Ao chegar a 100%: status "Concluída", **confete curto** (nada se mexe com "reduzir movimento") e notificação.
+- **Notificações** (`/notificacoes` e sino com contador): orçamento, fatura vencendo em até 3 dias (cron diário + ao abrir o app) e meta concluída; abrir uma marca como lida e leva para a tela certa; "Marcar todas como lidas".
+- Testes: 229 unitários/componentes (porcentagens, níveis, dias restantes, "pode gastar por dia", sugestão arredondada, 50/30/20, plano mensal da meta), 111 de integração (aceite: **passar de 80% gera exatamente uma notificação no mês**, mesmo excluindo e desfazendo; 100% à parte; pular direto para 100%; meses passados ignorados; copiar/sugerir sem sobrescrever; mesclar categoria leva o orçamento; metas, retirada acima do guardado, concluída uma vez só; fatura vencendo idempotente e não avisa se paga; **isolamento** em dados, actions e banco) e 38 E2E (criar orçamento → passar de 80% → sino com 1 → notificação leva ao orçamento; meta guardada até concluir → retirar → histórico), no desktop e no celular.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -157,6 +166,15 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Conta ou cartão usado por uma regra não pode ser excluído | A regra criaria lançamentos sem destino; troque a conta na regra ou exclua a regra antes. |
 | 2026-12-13 | Até 400 ocorrências por regra a cada execução | Uma regra semanal começando anos atrás termina de se pôr em dia nas execuções seguintes, sem travar o cron. |
 | 2026-12-13 | Um cron só (`/api/cron/daily`) para todas as tarefas diárias | O plano gratuito da Vercel limita o número de crons; recorrências (Fase 5) entram no mesmo. |
+| 2026-12-13 | Orçamento usa `reportDate` (compra no cartão conta no mês do vencimento da fatura) e lançamentos pendentes contam como gasto | Mesmo critério dos relatórios; pendente é gasto já comprometido. |
+| 2026-12-13 | Orçamento só em categoria principal de despesa; subcategorias somam nela | Evita contar o mesmo gasto duas vezes. Ao virar subcategoria ou ser mesclada, o orçamento vai (somado) para a principal. |
+| 2026-12-13 | Um alerta por limite (80% e 100%) por categoria e mês, com chave única no banco; se o de 100% já saiu, o de 80% não sai depois | "Exatamente uma notificação" (spec), mesmo voltando abaixo de 80% e subindo de novo. |
+| 2026-12-13 | Alertas só para o mês atual e os futuros; checagem nunca faz a ação falhar | Avisar sobre um mês fechado não ajuda; o lançamento do usuário vale mais que o alerta. |
+| 2026-12-13 | "Sugerir pela média": média dos 3 meses anteriores (contando meses sem gasto), arredondada para cima em R$ 10; copiar e sugerir nunca sobrescrevem orçamentos já definidos | Valores redondos são mais fáceis de ajustar; nada que o usuário digitou some. |
+| 2026-12-13 | Aportes de meta **não** são lançamentos; a conta da meta é só informativa | Guardar dinheiro numa meta não muda saldo (o dinheiro continua na conta); evita duplicar transferências. |
+| 2026-12-13 | Meta concluída volta a "em andamento" se uma retirada ou novo alvo deixar abaixo de 100%; a notificação de conclusão sai uma vez só por meta | Status sempre reflete o valor; sem spam ao oscilar. |
+| 2026-12-13 | Fatura vencendo: avisa quando faltam até 3 dias e ainda há valor a pagar; uma por fatura | Tempo para pagar sem virar ruído. |
+| 2026-12-13 | Notificações não podem ser apagadas, só marcadas como lidas | A chave de dedupe depende da linha existir; apagar faria o alerta voltar. |
 
 ## Pendências
 
@@ -166,7 +184,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - [ ] **Dono do projeto:** no Google Cloud, cadastrar as URIs de produção quando houver domínio e publicar a tela de consentimento.
 - [ ] Upload de foto de perfil (depende de Vercel Blob).
 - [ ] Seed de demonstração para desenvolvimento (usuário com contas, categorias e transações de exemplo).
-- [ ] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6).
+- [x] Usar a renda do onboarding como ponto de partida dos orçamentos (Fase 6: cartão 50/30/20 na tela de Orçamentos).
 - [ ] Revisar a política de `style-src 'unsafe-inline'` se o Radix passar a aceitar nonce em estilos.
 
 - [x] Repositório no GitHub criado (`origin`, 2026-12-13).

@@ -7,6 +7,8 @@ import { BottomNav } from "@/components/layout/bottom-nav"
 import { ThemeSync } from "@/components/layout/theme-sync"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { requireSession } from "@/server/auth/session"
+import { todayInTimeZone } from "@/lib/dates"
+import { checkUserInvoiceDueAlerts, countUnread } from "@/server/data/notifications"
 import { getPreferences } from "@/server/data/preferences"
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -16,6 +18,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!prefs.onboardingCompletedAt) redirect("/onboarding")
   // Remembers a collapsed sidebar across reloads (cookie written by SidebarProvider).
   const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false"
+  // Invoices due soon show up in the bell even before the daily cron runs (idempotent).
+  await checkUserInvoiceDueAlerts(user.id, todayInTimeZone(prefs.timezone))
+  const unread = await countUnread(user.id)
 
   return (
     <QuickAddProvider>
@@ -28,7 +33,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </a>
         <AppSidebar />
         <SidebarInset className="min-w-0 bg-background">
-          <AppHeader user={{ name: user.name, email: user.email, image: user.image ?? null }} />
+          <AppHeader
+            user={{ name: user.name, email: user.email, image: user.image ?? null }}
+            unread={unread}
+          />
           <main
             id="conteudo"
             tabIndex={-1}

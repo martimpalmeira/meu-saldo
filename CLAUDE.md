@@ -86,6 +86,14 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Cron: um só, `/api/cron/daily` (`vercel.json`), protegido por `CRON_SECRET` (`isCronAuthorized`); cada tarefa precisa ser idempotente.
 - Recorrências: calendário puro em `lib/recurrence.ts` (ocorrência n calculada da data inicial). Dados em `server/data/recurrences.ts`: ocorrências são lançamentos com `recurringRuleId` (único por regra e data), criadas pelo cron e por `syncRecurrences(userId, today)` nas páginas com dinheiro. Editar/excluir ocorrência usa o mesmo `scope` das parcelas ("single" / "following" / "all" = todas as futuras). `endedOn` = encerrada (desfazer reabre); `endDate` = "até quando".
 
+## Orçamentos, metas e notificações (Fase 6 em diante)
+
+- Cálculos puros em `lib/budgets.ts` (níveis, `dailyAllowance`, `suggestBudget`, 50/30/20) e `lib/goals.ts` (`monthlyPlan`).
+- `server/data/budgets.ts`: gasto por categoria principal (`COALESCE(parentId, id)`, por `reportDate`, pendentes contam). Toda action que mexe em lançamentos passa por `withAlerts` (`server/actions/transactions.ts`), que chama `checkBudgetAlertsAfterChange`; o cron chama `checkBudgetAlerts` depois de gerar recorrências.
+- Notificações: `notify(ex, userId, { dedupeKey, ... })` é idempotente (único por usuário + chave). Chaves: `budget:{80|100}:{categoryId}:{mês}`, `invoice-due:{invoiceId}`, `goal-achieved:{goalId}`.
+- Aportes de meta não são lançamentos (não mexem em saldo). `refreshGoalStatus` mantém `status` coerente com o guardado.
+- "Hoje" no servidor sem sessão de página: `userToday(ex, userId)` (`server/data/today.ts`).
+
 ## Autenticação
 
 - Better Auth em `src/server/auth/index.ts` (plugins: twoFactor, haveIBeenPwned, auditPlugin, nextCookies por último). Rota em `app/api/auth/[...all]`; cliente em `lib/auth-client.ts`.

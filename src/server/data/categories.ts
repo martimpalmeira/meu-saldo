@@ -7,6 +7,7 @@ import { db } from "@/server/db"
 import { category, recurringRule, transaction } from "@/server/db/schema"
 import type { CategoryKind } from "@/server/db/schema/finance"
 import { NotFoundError, UserFacingError } from "@/server/errors"
+import { moveBudgets } from "./budgets"
 
 export type CategoryValues = z.output<typeof categorySchema>
 export type CategoryRow = typeof category.$inferSelect
@@ -157,6 +158,9 @@ export async function updateCategory(userId: string, id: string, values: Categor
       })
       .where(and(eq(category.userId, userId), eq(category.id, id)))
       .returning()
+    // Budgets are per top-level category: a category that became a subcategory hands its
+    // budgets to the new parent.
+    if (values.parentId && !current.parentId) await moveBudgets(tx, userId, [id], values.parentId)
     return row!
   })
 }
@@ -215,8 +219,8 @@ export async function setCategoryArchived(userId: string, id: string, archived: 
 
 /**
  * Moves everything that points to `fromIds` over to `toId`, inside the merge/delete transaction:
- * transactions, including deleted-but-restorable ones, and recurring rules. Budgets (Fase 6)
- * extend this function.
+ * transactions, including deleted-but-restorable ones, recurring rules and budgets (added to
+ * the target's top-level category).
  */
 async function reassignCategoryReferences(tx: Tx, userId: string, fromIds: string[], toId: string) {
   if (fromIds.length === 0) return
@@ -228,6 +232,7 @@ async function reassignCategoryReferences(tx: Tx, userId: string, fromIds: strin
     .update(recurringRule)
     .set({ categoryId: toId })
     .where(and(eq(recurringRule.userId, userId), inArray(recurringRule.categoryId, fromIds)))
+  await moveBudgets(tx, userId, fromIds, toId)
 }
 
 /**

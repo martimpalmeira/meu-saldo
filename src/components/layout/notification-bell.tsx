@@ -2,7 +2,7 @@ import { Bell } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
-/** Bell with unread counter. The counter is wired to real notifications in Fase 6. */
+/** Bell with the unread counter (spec 7.11). */
 export function NotificationBell({ unread = 0 }: { unread?: number }) {
   const label =
     unread > 0

@@ -12,6 +12,7 @@ import {
   transactionInputSchema,
 } from "@/lib/validators/transactions"
 import { listAccounts } from "@/server/data/accounts"
+import { checkBudgetAlertsAfterChange } from "@/server/data/budgets"
 import { listCategories } from "@/server/data/categories"
 import { listCreditCards } from "@/server/data/credit-cards"
 import { getPreferences } from "@/server/data/preferences"
@@ -29,6 +30,13 @@ import {
 } from "@/server/data/transactions"
 import { runAction } from "./_context"
 
+/** Runs a mutation, then the budget alerts it may trigger (spec 6.5). */
+async function withAlerts<T>(userId: string, work: Promise<T>): Promise<T> {
+  const result = await work
+  await checkBudgetAlertsAfterChange(userId)
+  return result
+}
+
 /** Balances, totals and lists change everywhere after a transaction changes. */
 function refresh() {
   revalidatePath("/", "layout")
@@ -36,7 +44,7 @@ function refresh() {
 
 export async function createTransactionAction(input: unknown) {
   const result = await runAction(transactionInputSchema, input, async (userId, values) => {
-    const rows = await createTransaction(userId, values)
+    const rows = await withAlerts(userId, createTransaction(userId, values))
     return { ids: rows.map((r) => r.id) }
   })
   if (result.ok) refresh()
@@ -52,7 +60,7 @@ export async function updateTransactionAction(input: unknown) {
     }),
     input,
     async (userId, { id, values, scope }) => {
-      const rows = await updateTransaction(userId, id, values, scope)
+      const rows = await withAlerts(userId, updateTransaction(userId, id, values, scope))
       return { ids: rows.map((r) => r.id) }
     },
   )
@@ -65,7 +73,9 @@ export async function deleteTransactionsAction(input: unknown) {
   const result = await runAction(
     transactionIdsSchema.extend({ scope: z.enum(INSTALLMENT_SCOPES).default("single") }),
     input,
-    async (userId, { ids, scope }) => ({ ids: await deleteTransactions(userId, ids, scope) }),
+    async (userId, { ids, scope }) => ({
+      ids: await withAlerts(userId, deleteTransactions(userId, ids, scope)),
+    }),
   )
   if (result.ok) refresh()
   return result
@@ -73,7 +83,7 @@ export async function deleteTransactionsAction(input: unknown) {
 
 export async function restoreTransactionsAction(input: unknown) {
   const result = await runAction(transactionIdsSchema, input, async (userId, { ids }) => {
-    await restoreTransactions(userId, ids)
+    await withAlerts(userId, restoreTransactions(userId, ids))
   })
   if (result.ok) refresh()
   return result
@@ -83,7 +93,7 @@ export async function setTransactionsStatusAction(input: unknown) {
   const result = await runAction(
     transactionIdsSchema.extend({ status: z.enum(TRANSACTION_STATUS_VALUES) }),
     input,
-    (userId, { ids, status }) => setTransactionsStatus(userId, ids, status),
+    (userId, { ids, status }) => withAlerts(userId, setTransactionsStatus(userId, ids, status)),
   )
   if (result.ok) refresh()
   return result
@@ -93,7 +103,8 @@ export async function recategorizeTransactionsAction(input: unknown) {
   const result = await runAction(
     transactionIdsSchema.extend({ categoryId: z.uuid("Escolha uma categoria.") }),
     input,
-    (userId, { ids, categoryId }) => recategorizeTransactions(userId, ids, categoryId),
+    (userId, { ids, categoryId }) =>
+      withAlerts(userId, recategorizeTransactions(userId, ids, categoryId)),
   )
   if (result.ok) refresh()
   return result

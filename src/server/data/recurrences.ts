@@ -22,7 +22,9 @@ import {
   userPreferences,
 } from "@/server/db/schema"
 import { NotFoundError, UserFacingError } from "@/server/errors"
+import { checkBudgetAlerts } from "./budgets"
 import { type Executor, ensureInvoice, refreshInvoices, requireCard } from "./invoice-core"
+import { DEFAULT_TIME_ZONE, userToday } from "./today"
 
 /*
  * Recurring transactions (spec 6.4). A rule is a template plus a schedule; occurrences are
@@ -36,7 +38,6 @@ type NewTransaction = typeof transaction.$inferInsert
 
 /** Occurrences created per rule in one run; a rule far behind catches up on the next runs. */
 const MAX_PER_RUN = 400
-const DEFAULT_TIME_ZONE = "America/Sao_Paulo"
 
 /** Schedule as the generator sees it: the "até quando" date and the "encerrada" date combined. */
 export function scheduleOf(
@@ -46,15 +47,6 @@ export function scheduleOf(
   const endDate =
     rule.endDate && ended ? (rule.endDate < ended ? rule.endDate : ended) : (rule.endDate ?? ended)
   return { frequency: rule.frequency, interval: rule.interval, startDate: rule.startDate, endDate }
-}
-
-/** Today in the user's time zone. */
-export async function userToday(ex: Executor, userId: string): Promise<IsoDate> {
-  const [prefs] = await ex
-    .select({ timezone: userPreferences.timezone })
-    .from(userPreferences)
-    .where(eq(userPreferences.userId, userId))
-  return todayInTimeZone(prefs?.timezone ?? DEFAULT_TIME_ZONE)
 }
 
 async function occurrenceRow(ex: Executor, rule: RuleRow, date: IsoDate): Promise<NewTransaction> {
@@ -124,11 +116,16 @@ async function generateRule(tx: Executor, userId: string, ruleId: string, today:
   return created
 }
 
+/** Generates the rules, then checks the budget alerts of users who got new expenses. */
 async function generateRules(rules: { id: string; userId: string; today: IsoDate }[]) {
   let created = 0
+  const touched = new Map<string, IsoDate>()
   for (const r of rules) {
-    created += await db.transaction((tx) => generateRule(tx, r.userId, r.id, r.today))
+    const n = await db.transaction((tx) => generateRule(tx, r.userId, r.id, r.today))
+    if (n > 0) touched.set(r.userId, r.today)
+    created += n
   }
+  for (const [userId, today] of touched) await checkBudgetAlerts(db, userId, today)
   return created
 }
 
