@@ -254,6 +254,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Cobertura com limites por pasta: 80% de desvios nas regras de negócio, 75% em `server/reports` | Os desvios que sobram em relatórios são `??` defensivos para linhas impossíveis; testá-los exigiria dados forjados. |
 | 2026-12-13 | Alerta moderado do esbuild (via `drizzle-kit`) aceito | Só em desenvolvimento, e só afeta o modo `serve`, que não é usado; o `overrides` do pnpm 11 não foi aplicado sem refazer o lockfile inteiro. |
 | 2026-12-13 | Em E2E, textos procurados com `getByText` usam `.filter({ visible: true })` (ou buscas por papel) | Durante o streaming, o React mantém por um instante uma cópia escondida do conteúdo, e `getByText` também conta elementos escondidos. |
+| 2026-12-20 | Catálogo de ícones ampliado de 81 para 241, em 13 grupos, com busca no seletor (sem acento, pelo começo das palavras do nome e de palavras-chave); metas passam a usar o catálogo inteiro | Pedido do usuário. As chaves antigas continuam iguais (um teste garante), então nada muda no banco. |
 
 ## Pendências
 

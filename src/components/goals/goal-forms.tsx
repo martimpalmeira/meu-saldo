@@ -32,27 +32,6 @@ import {
 } from "@/server/actions/planning"
 import type { ContributionItem, GoalItem } from "@/server/data/goals"
 
-const GOAL_ICONS: IconKey[] = [
-  "piggy",
-  "vault",
-  "plane",
-  "house",
-  "car",
-  "graduation",
-  "heart",
-  "gift",
-  "laptop",
-  "smartphone",
-  "umbrella",
-  "party",
-  "baby",
-  "paw",
-  "bike",
-  "trendingUp",
-  "shieldPlus",
-  "sparkles",
-]
-
 type Errors = Partial<Record<string, string>>
 const NONE = "none"
 
@@ -176,7 +155,7 @@ export function GoalForm({
           </p>
         </div>
       ) : null}
-      <IconPicker name={`${uid}-icon`} value={icon} onChange={setIcon} options={GOAL_ICONS} />
+      <IconPicker name={`${uid}-icon`} value={icon} onChange={setIcon} />
       <ColorPicker name={`${uid}-color`} value={color} onChange={setColor} />
       <div className="flex justify-end">
         <Button type="submit" size="lg" className="sm:min-w-40" disabled={pending}>
