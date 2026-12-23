@@ -1,28 +1,36 @@
 "use client"
 
 import { Plus } from "lucide-react"
-import { createContext, use, useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FormAlert } from "@/components/auth/form-alert"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
+import {
+  canRecord,
+  draftFromInput,
+  newDraft,
+  type NewDraftOptions,
+  withToday,
+} from "@/components/transactions/transaction-draft"
 import {
   type TransactionDraft,
   TransactionForm,
   type TransactionKind,
 } from "@/components/transactions/transaction-form"
+import { toastCreated, toastWaiting } from "@/components/transactions/undo-toast"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  getTransactionFormDataAction,
-  type TransactionFormData,
-} from "@/server/actions/transactions"
+import { OFFLINE_ERROR, onDataChanged, UNREACHABLE_ERROR } from "@/lib/offline/call-action"
+import { correctWaiting, createOrWait } from "@/lib/offline/outbox"
+import type { WaitingEntry } from "@/lib/offline/protocol"
+import { readSnapshot, saveSnapshot } from "@/lib/offline/storage"
+import type { TransactionInput } from "@/lib/validators/transactions"
+import type { TransactionFormData } from "@/server/data/transaction-form"
 
-type OpenOptions = {
-  type?: TransactionKind
-  accountId?: string
-  cardId?: string
-  /** Opens with "Repetir: todo mês" already chosen ("Nova recorrência"). */
-  repeat?: boolean
+type OpenOptions = NewDraftOptions & {
   edit?: TransactionDraft
+  /** Corrects an entry that is still on the device because the server refused it. */
+  waiting?: WaitingEntry
 }
 
 type QuickAddContextValue = {
@@ -51,51 +59,58 @@ function isTypingTarget(target: EventTarget | null) {
   )
 }
 
-function newDraft(data: TransactionFormData, options: OpenOptions): TransactionDraft {
-  const active = data.accounts.filter((a) => !a.archived)
-  const preferred =
-    active.find((a) => a.id === options.accountId) ??
-    active.find((a) => a.id === data.lastAccountId) ??
-    active[0]
-  const type = options.type ?? "expense"
-  // The card asked for, or the last one used when nothing else was asked for.
-  const activeCards = data.cards.filter((c) => !c.archived)
-  const card =
-    type === "expense"
-      ? (activeCards.find((c) => c.id === options.cardId) ??
-        (options.accountId ? undefined : activeCards.find((c) => c.id === data.lastCardId)) ??
-        (preferred ? undefined : activeCards[0]))
-      : undefined
-  return {
-    type,
-    amountCents: 0n,
-    date: data.today,
-    description: "",
-    notes: "",
-    tags: [],
-    status: "paid",
-    categoryId: null,
-    accountId: preferred?.id ?? null,
-    creditCardId: card?.id ?? null,
-    installments: 1,
-    repeat: options.repeat ? "monthly-1" : "none",
-    fromAccountId: preferred?.id ?? null,
-    toAccountId: active.find((a) => a.id !== preferred?.id)?.id ?? null,
-  }
+const SUCCESS: Record<TransactionKind, string> = {
+  expense: "Despesa registrada!",
+  income: "Receita registrada!",
+  transfer: "Transferência registrada!",
+}
+
+const SIGNED_OUT = "signed-out"
+
+/** Fresh form data; what the offline form needs is kept on the device (never the suggestions). */
+async function fetchFormData(userId: string): Promise<TransactionFormData> {
+  const response = await fetch("/api/lancamentos", { cache: "no-store" })
+  if (response.status === 401) throw new Error(SIGNED_OUT)
+  if (!response.ok) throw new Error("unavailable")
+  const data = (await response.json()) as TransactionFormData
+  const { suggestions: _suggestions, ...names } = data
+  void saveSnapshot({ userId, data: names }).catch(() => undefined)
+  return data
+}
+
+/** The names kept on the device, for when there is no connection. */
+async function storedFormData(userId: string): Promise<TransactionFormData | null> {
+  const snapshot = await readSnapshot().catch(() => undefined)
+  return snapshot?.userId === userId ? { ...snapshot.data, suggestions: [] } : null
 }
 
 /**
  * Global "new transaction" entry point (spec 2): the mobile "+" button, the desktop button and
  * the `N` shortcut open the same form, focused on the amount. Also used to edit a transaction.
- * The form's data (accounts, categories, previous descriptions) loads when it opens.
+ * The form's data (accounts, categories, previous descriptions) loads right after the page, so
+ * the form opens at once, and is refreshed every time it opens. Without connection it uses the
+ * names kept on the device.
  */
-export function QuickAddProvider({ children }: { children: React.ReactNode }) {
+export function QuickAddProvider({
+  userId,
+  children,
+}: {
+  userId: string
+  children: React.ReactNode
+}) {
+  const router = useRouter()
   const [options, setOptions] = useState<OpenOptions | null>(null)
   const [data, setData] = useState<TransactionFormData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [session, setSession] = useState(0)
+  /** Last opening whose data arrived (or could not be loaded). */
+  const [settled, setSettled] = useState(0)
+
+  /** Something changed since `data` was loaded: the next opening waits for fresh data. */
+  const stale = useRef(false)
 
   const open = useCallback((opts: OpenOptions = {}) => {
+    if (stale.current) setData(null)
     setOptions(opts)
     setError(null)
     setSession((s) => s + 1)
@@ -104,17 +119,63 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
   const isOpen = options !== null
 
   useEffect(() => {
-    if (session === 0) return
     let cancelled = false
-    getTransactionFormDataAction().then((result) => {
-      if (cancelled) return
-      if (result.ok) setData(result.data)
-      else setError(result.error)
-    })
+    async function load() {
+      try {
+        const fresh = await fetchFormData(userId)
+        if (cancelled) return
+        stale.current = false
+        setData(fresh)
+        setSettled(session)
+      } catch (cause) {
+        // Session 0 is the silent load after the page: nobody is waiting for it.
+        if (cancelled || session === 0) return
+        if (cause instanceof Error && cause.message === SIGNED_OUT) {
+          router.push("/entrar")
+          return
+        }
+        const stored = await storedFormData(userId)
+        if (cancelled) return
+        setSettled(session)
+        if (stored) setData((current) => current ?? stored)
+        else setError(navigator.onLine ? UNREACHABLE_ERROR : OFFLINE_ERROR)
+      }
+    }
+    if (session > 0) {
+      void load()
+      return () => {
+        cancelled = true
+      }
+    }
+    // After the page is ready, without competing with it.
+    const timer = setTimeout(load, 300)
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
-  }, [session])
+  }, [session, userId, router])
+
+  // A new account, card or category must be known by the form, and by the device in case the
+  // connection drops next.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = onDataChanged(() => {
+      stale.current = true
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        fetchFormData(userId)
+          .then((fresh) => {
+            stale.current = false
+            setData(fresh)
+          })
+          .catch(() => undefined)
+      }, 500)
+    })
+    return () => {
+      stop()
+      clearTimeout(timer)
+    }
+  }, [userId])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -130,6 +191,28 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => ({ open, close, isOpen }), [open, close, isOpen])
   const editing = Boolean(options?.edit)
+  const waiting = options?.waiting
+  // "Create an account first" is only said with data loaded for this opening: the first account
+  // may have just been created.
+  const ready = data !== null && (canRecord(data) || settled === session)
+
+  async function create(values: TransactionInput) {
+    if (waiting) {
+      try {
+        await correctWaiting(waiting, values)
+        return null
+      } catch {
+        return "Este navegador não deixou guardar o lançamento no aparelho."
+      }
+    }
+    const outcome = await createOrWait(userId, values)
+    if (outcome.status === "error") return outcome.error
+    if (outcome.status === "waiting") toastWaiting(outcome.clientId)
+    else if (values.type !== "transfer" && values.repeat) {
+      toastCreated(outcome.ids, "Recorrência criada!", "following")
+    } else toastCreated(outcome.ids, SUCCESS[values.type])
+    return null
+  }
 
   return (
     <QuickAddContext value={value}>
@@ -137,16 +220,21 @@ export function QuickAddProvider({ children }: { children: React.ReactNode }) {
       <ResponsiveDialog
         open={isOpen}
         onOpenChange={(next) => (next ? null : close())}
-        title={editing ? "Editar lançamento" : "Novo lançamento"}
+        title={editing ? "Editar lançamento" : waiting ? "Corrigir lançamento" : "Novo lançamento"}
         description={editing ? undefined : "Registre uma despesa, receita ou transferência."}
       >
-        {error ? (
+        {waiting?.error ? <FormAlert className="mb-4">{waiting.error}</FormAlert> : null}
+        {error && !data ? (
           <FormAlert>{error}</FormAlert>
-        ) : data && options ? (
+        ) : ready && options ? (
           <TransactionForm
             key={session}
-            data={data}
-            initial={options.edit ?? newDraft(data, options)}
+            data={withToday(data)}
+            initial={
+              options.edit ??
+              (waiting ? draftFromInput(waiting.values) : newDraft(withToday(data), options))
+            }
+            onCreate={create}
             onDone={close}
           />
         ) : (

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { cache } from "react"
 import type { IsoDate } from "@/lib/dates"
 import { monthlyPlan } from "@/lib/goals"
 import { formatCents } from "@/lib/money"
@@ -19,7 +20,8 @@ import { notify } from "./notifications"
 
 const savedSql = sql<string>`COALESCE((SELECT SUM(c.amount_cents) FROM ${goalContribution} c WHERE c.user_id = ${goal.userId} AND c.goal_id = ${goal.id}), 0)`
 
-export async function listGoals(userId: string, today: IsoDate) {
+/** Memoized per request: the home screen and the report both need it. */
+export const listGoals = cache(async (userId: string, today: IsoDate) => {
   const rows = await db
     .select({
       goal,
@@ -50,7 +52,7 @@ export async function listGoals(userId: string, today: IsoDate) {
       plan: monthlyPlan(savedCents, g.targetCents, g.targetDate, today),
     }
   })
-}
+})
 
 export type GoalItem = Awaited<ReturnType<typeof listGoals>>[number]
 

@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { emailSchema } from "@/lib/validators/auth"
 import { profileSchema } from "@/lib/validators/finance"
+import { callAction } from "@/lib/offline/call-action"
 import { requestEmailChangeAction, updateProfileAction } from "@/server/actions/profile"
 
 function initials(name: string) {
@@ -46,7 +47,7 @@ export function ProfileCard({ name, image }: { name: string; image: string | nul
           className="space-y-5"
           onSubmit={form.handleSubmit(async (values) => {
             setFormError(null)
-            const result = await updateProfileAction(values)
+            const result = await callAction(updateProfileAction(values))
             if (!result.ok) {
               setFormError(result.error)
               return
@@ -134,7 +135,7 @@ export function EmailCard({ email, confirmation }: { email: string; confirmation
           className="space-y-4"
           onSubmit={form.handleSubmit(async (values) => {
             setFormError(null)
-            const result = await requestEmailChangeAction(values)
+            const result = await callAction(requestEmailChangeAction(values))
             if (!result.ok) {
               setFormError(result.error)
               return

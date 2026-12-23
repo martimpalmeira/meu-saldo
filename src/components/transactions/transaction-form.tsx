@@ -32,14 +32,11 @@ import {
   type TransactionInput,
   transactionInputSchema,
 } from "@/lib/validators/transactions"
-import {
-  createTransactionAction,
-  deleteTransactionsAction,
-  type TransactionFormData,
-  updateTransactionAction,
-} from "@/server/actions/transactions"
+import { callAction } from "@/lib/offline/call-action"
+import { deleteTransactionsAction, updateTransactionAction } from "@/server/actions/transactions"
+import type { TransactionFormData } from "@/server/data/transaction-form"
 import { InstallmentScopeDialog } from "./installment-scope-dialog"
-import { toastCreated, toastDeleted } from "./undo-toast"
+import { toastDeleted } from "./undo-toast"
 
 export type TransactionKind = "expense" | "income" | "transfer"
 
@@ -90,12 +87,6 @@ const PAID_LABEL: Record<TransactionKind, [string, string]> = {
   expense: ["Já paguei", "Vou pagar"],
   income: ["Já recebi", "Vou receber"],
   transfer: ["Já fiz", "Agendada"],
-}
-
-const SUCCESS: Record<TransactionKind, string> = {
-  expense: "Despesa registrada!",
-  income: "Receita registrada!",
-  transfer: "Transferência registrada!",
 }
 
 type Errors = Partial<Record<string, string>>
@@ -155,10 +146,13 @@ function Segmented<T extends string>({
 export function TransactionForm({
   data,
   initial,
+  onCreate,
   onDone,
 }: {
   data: TransactionFormData
   initial: TransactionDraft
+  /** Saves a new transaction (or keeps it for later). Returns the error to show, or null. */
+  onCreate: (values: TransactionInput) => Promise<string | null>
   onDone: () => void
 }) {
   const uid = useId()
@@ -258,18 +252,23 @@ export function TransactionForm({
 
   async function save(values: TransactionInput, scope: InstallmentScope = "single") {
     setPending(true)
-    const result = draft.id
-      ? await updateTransactionAction({ id: draft.id, values, scope })
-      : await createTransactionAction(values)
-    setPending(false)
-    if (!result.ok) {
-      setFormError(result.error)
+    let error: string | null
+    try {
+      if (draft.id) {
+        const result = await callAction(updateTransactionAction({ id: draft.id, values, scope }))
+        error = result.ok ? null : result.error
+      } else {
+        error = await onCreate(values)
+      }
+    } finally {
+      setPending(false)
+    }
+    if (error) {
+      setFormError(error)
       return
     }
     onDone()
     if (draft.id) toast.success("Alterações salvas.")
-    else if (repeating) toastCreated(result.data.ids, "Recorrência criada!", "following")
-    else toastCreated(result.data.ids, SUCCESS[draft.type])
   }
 
   async function submit(event: React.FormEvent) {
@@ -335,7 +334,7 @@ export function TransactionForm({
   async function remove(scope: InstallmentScope = "single") {
     if (!draft.id) return
     setPending(true)
-    const result = await deleteTransactionsAction({ ids: [draft.id], scope })
+    const result = await callAction(deleteTransactionsAction({ ids: [draft.id], scope }))
     setPending(false)
     if (!result.ok) {
       setFormError(result.error)

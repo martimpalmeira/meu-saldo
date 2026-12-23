@@ -32,6 +32,7 @@ import { formatShortDate } from "@/lib/dates"
 import { goalPercent } from "@/lib/goals"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import { deleteGoalAction, setGoalArchivedAction } from "@/server/actions/planning"
 import type { GoalItem } from "@/server/data/goals"
 import { Celebration } from "./celebration"
@@ -215,10 +216,12 @@ export function GoalsView({
           goal={g}
           onOpen={(kind) => setDialog({ kind, goal: g })}
           onArchive={async () => {
-            const result = await setGoalArchivedAction({
-              id: g.id,
-              archived: g.status !== "archived",
-            })
+            const result = await callAction(
+              setGoalArchivedAction({
+                id: g.id,
+                archived: g.status !== "archived",
+              }),
+            )
             if (!result.ok) toast.error(result.error)
             else toast.success(g.status === "archived" ? "Meta restaurada." : "Meta arquivada.")
           }}
@@ -314,7 +317,7 @@ export function GoalsView({
         confirmLabel="Excluir meta"
         onConfirm={async () => {
           if (!deleting) return
-          const result = await deleteGoalAction({ id: deleting.id })
+          const result = await callAction(deleteGoalAction({ id: deleting.id }))
           if (!result.ok) return result.error
           toast.success("Meta excluída.")
         }}

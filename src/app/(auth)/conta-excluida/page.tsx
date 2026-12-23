@@ -2,6 +2,7 @@ import { HeartHandshake } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { AuthHeading } from "@/components/auth/auth-heading"
+import { ForgetDeviceData } from "@/components/offline/forget-device-data"
 import { Button } from "@/components/ui/button"
 
 export const metadata: Metadata = { title: "Conta excluída" }
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "Conta excluída" }
 export default function ContaExcluidaPage() {
   return (
     <>
+      <ForgetDeviceData />
       <span className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-primary-soft text-primary-soft-foreground">
         <HeartHandshake aria-hidden className="size-7" />
       </span>

@@ -21,6 +21,8 @@ export const RATE_LIMITS = {
   export: { window: 3600, max: 30 },
   /** Full LGPD export (ZIP with everything): heavier, rarely needed. */
   dataExport: { window: 3600, max: 5 },
+  /** Batches of entries made offline (up to 25 each); retries included. */
+  offlineSync: { window: 60, max: 20 },
   /** Everyday writes (accounts, categories...): generous, only stops abuse. */
   mutation: { window: 60, max: 120 },
 } satisfies Record<string, RateRule>

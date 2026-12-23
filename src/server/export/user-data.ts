@@ -13,6 +13,7 @@ import {
   budget,
   cardInvoice,
   category,
+  clientRequest,
   creditCard,
   financialAccount,
   goal,
@@ -47,6 +48,7 @@ export async function collectUserData(userId: string, today: IsoDate) {
     contributions,
     notifications,
     security,
+    submissions,
     balances,
   ] = await Promise.all([
     db
@@ -130,6 +132,7 @@ export async function collectUserData(userId: string, today: IsoDate) {
       .from(auditLog)
       .where(eq(auditLog.userId, userId))
       .orderBy(asc(auditLog.createdAt)),
+    db.select().from(clientRequest).where(eq(clientRequest.userId, userId)),
     getAccountBalances(userId, today),
   ])
 
@@ -152,6 +155,8 @@ export async function collectUserData(userId: string, today: IsoDate) {
     goalContributions: contributions,
     notifications,
     securityEvents: security,
+    /** Technical ids that stop a transaction from being saved twice. */
+    submissions,
   }
 }
 

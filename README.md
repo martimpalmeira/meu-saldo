@@ -121,7 +121,8 @@ Se alguém já tiver criado conta com o mesmo e-mail usando senha, o Google é v
 - Limite de tentativas em login, cadastro, recuperação de senha, 2FA, e-mails e exportações.
 - Cada pessoa só enxerga os próprios dados: o servidor sempre usa o usuário da sessão, e o banco recusa vínculos entre contas de pessoas diferentes. Testes automáticos conferem isso em todas as ações.
 - Lista de aparelhos conectados (com opção de encerrar) e histórico de segurança em **Configurações > Segurança**; aviso por e-mail em acesso de aparelho novo, troca de senha e desativação do 2FA.
-- Cabeçalhos de segurança e Content Security Policy com nonce em todas as páginas; dados financeiros nunca ficam guardados no aparelho.
+- Cabeçalhos de segurança e Content Security Policy com nonce em todas as páginas; saldos e histórico nunca ficam guardados no aparelho.
+- **Funciona sem internet para lançar:** o lançamento fica no aparelho como "aguardando internet" e é enviado sozinho quando a conexão volta, sem duplicar.
 
 Relatório completo: [`docs/SECURITY.md`](docs/SECURITY.md).
 

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { changePasswordSchema, setPasswordSchema } from "@/lib/validators/auth"
+import { callAction } from "@/lib/offline/call-action"
 import { changePasswordAction, setPasswordAction } from "@/server/actions/security"
 
 type ChangeValues = z.input<typeof changePasswordSchema>
@@ -32,7 +33,7 @@ function ChangePasswordForm() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
-    const result = await changePasswordAction(values)
+    const result = await callAction(changePasswordAction(values))
     if (!result.ok) {
       setFormError(result.error)
       return
@@ -98,7 +99,7 @@ function SetPasswordForm() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
-    const result = await setPasswordAction(values)
+    const result = await callAction(setPasswordAction(values))
     if (!result.ok) {
       setFormError(result.error)
       return

@@ -19,17 +19,18 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { isActivePath, NAV, SIDEBAR_GROUPS, type NavItem } from "./nav-config"
+import { NavLink } from "./nav-link"
 
-function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
+function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const active = isActivePath(pathname, item.href)
   const Icon = item.icon
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
-        <Link href={item.href} aria-current={active ? "page" : undefined}>
+        <NavLink href={item.href} aria-current={active ? "page" : undefined}>
           <Icon aria-hidden />
           <span>{item.label}</span>
-        </Link>
+        </NavLink>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -75,7 +76,7 @@ export function AppSidebar() {
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} />
+                  <SidebarLink key={item.href} item={item} pathname={pathname} />
                 ))}
               </SidebarMenu>
             </SidebarGroupContent>
@@ -84,7 +85,7 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <NavLink item={NAV.configuracoes} pathname={pathname} />
+          <SidebarLink item={NAV.configuracoes} pathname={pathname} />
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />

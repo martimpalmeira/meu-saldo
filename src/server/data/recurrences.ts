@@ -1,6 +1,7 @@
 import "server-only"
 
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
+import { cache } from "react"
 import { addDays, type IsoDate, todayInTimeZone } from "@/lib/dates"
 import { invoiceForPurchase } from "@/lib/invoice"
 import {
@@ -327,7 +328,8 @@ export async function reopenRulesFor(ex: Executor, userId: string, restoredIds: 
 
 export type RecurrenceState = "active" | "paused" | "ended"
 
-export async function listRecurrences(userId: string, today: IsoDate) {
+/** Memoized per request: the home screen and the report both need it. */
+export const listRecurrences = cache(async (userId: string, today: IsoDate) => {
   const rows = await db
     .select({
       rule: recurringRule,
@@ -421,7 +423,7 @@ export async function listRecurrences(userId: string, today: IsoDate) {
     monthlyIncomeCents: sum("income"),
     upcoming,
   }
-}
+})
 
 export type RecurrenceListItem = Awaited<ReturnType<typeof listRecurrences>>["rules"][number]
 export type UpcomingOccurrence = Awaited<ReturnType<typeof listRecurrences>>["upcoming"][number]

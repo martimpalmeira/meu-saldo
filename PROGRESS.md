@@ -144,6 +144,15 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - **Documentação:** [`docs/DEPLOY.md`](docs/DEPLOY.md) (passo a passo para não especialistas, em duas etapas: primeiro em `*.vercel.app`, depois com domínio; inclui problemas comuns) e `README.md` final (funcionalidades, qualidade, situação de cada item que o dono precisa providenciar).
 - Testes: 397 no Vitest (unidade, componentes e integração) e 56 E2E.
 
+### Depois da Fase 10: lançar sem internet e mais velocidade (2026-12-22)
+
+- **Lançar sem internet:** com o app aberto ou abrindo-o já sem conexão, dá para registrar despesa, receita ou transferência. O lançamento fica como "aguardando internet" (lista com excluir e corrigir) e é enviado sozinho quando a conexão volta, sem duplicar, mesmo que a resposta do servidor se perca. No Android/Chrome o envio pode acontecer com o app fechado (Background Sync); no iPhone, ao abrir o app.
+- Se o servidor recusar um lançamento (ex.: conta arquivada nesse meio-tempo), ele não trava os outros: fica na lista com o motivo e o botão de corrigir.
+- **Correção:** qualquer formulário ficava preso em "Salvando..." se a internet caísse no meio. Agora todos mostram um aviso e liberam o botão.
+- **Velocidade** (medido no build de produção local, mediana): trocar de tela pelo menu caiu de 330 a 440 ms para 30 a 130 ms; o Início faz 31 idas ao banco em vez de 59 e fica completo em 68 ms (antes 93 ms); o formulário de lançamento abre em 58 ms (antes 88 ms). Salvar já respondia em cerca de 0,1 s e continua assim.
+- O relatório do mês era calculado mais de uma vez no Início (chave de cache por objeto); o sino de notificações não segura mais a página.
+- Testes: 287 unitários/componentes, 150 de integração e 62 E2E (offline com o app aberto, abrindo sem internet, resposta perdida, sair com lançamentos por enviar e outra pessoa no mesmo aparelho).
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -255,6 +264,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-13 | Alerta moderado do esbuild (via `drizzle-kit`) aceito | Só em desenvolvimento, e só afeta o modo `serve`, que não é usado; o `overrides` do pnpm 11 não foi aplicado sem refazer o lockfile inteiro. |
 | 2026-12-13 | Em E2E, textos procurados com `getByText` usam `.filter({ visible: true })` (ou buscas por papel) | Durante o streaming, o React mantém por um instante uma cópia escondida do conteúdo, e `getByText` também conta elementos escondidos. |
 | 2026-12-20 | Catálogo de ícones ampliado de 81 para 241, em 13 grupos, com busca no seletor (sem acento, pelo começo das palavras do nome e de palavras-chave); metas passam a usar o catálogo inteiro | Pedido do usuário. As chaves antigas continuam iguais (um teste garante), então nada muda no banco. |
+
+| 2026-12-22 | Lançar sem internet: fila no aparelho (IndexedDB) com os lançamentos por enviar e só os **nomes** de contas, cartões e categorias; saldos e histórico continuam fora do aparelho | Pedido do usuário. É o mínimo para o formulário funcionar; o resto continuaria visível num celular compartilhado. Política de Privacidade atualizada. |
+| 2026-12-22 | Só lançamento **novo** entra na fila; editar e excluir exigem internet | Alterar algo que outro aparelho também mudou exigiria resolver conflitos; o ganho não compensa o risco com dinheiro. |
+| 2026-12-22 | Cada lançamento leva um id do aparelho, gravado em `client_request` (migração `0007`) na mesma transação do banco; apagado depois de 6 meses pelo cron | A resposta pode se perder depois de o servidor já ter salvo: sem isso, reenviar duplicaria a despesa. Tabela à parte, então dá para remover sem mexer em `transaction`. |
+| 2026-12-22 | Envio por Route Handler (`/api/lancamentos`), não Server Action | O endereço não muda a cada deploy, o service worker consegue chamar e a sessão vencida responde 401 em vez de redirecionar. |
+| 2026-12-22 | `staleTimes` de 30 s e carregamento da página ao apontar/tocar no menu; atualização ao voltar ao app depois de 1 min | Trocar de tela fica quase instantâneo; toda alteração feita no app limpa esse cache, e o que muda em outro aparelho aparece em segundos. |
+| 2026-12-22 | `joins` experimental do Better Auth **não** foi ligado | Pouparia 1 ida ao banco por página (1 a 2 ms em produção) em troca de um recurso experimental na autenticação. |
 
 ## Pendências
 

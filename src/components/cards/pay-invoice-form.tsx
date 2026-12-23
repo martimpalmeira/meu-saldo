@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select"
 import { formatCents } from "@/lib/money"
 import { payInvoiceSchema } from "@/lib/validators/finance"
+import { callAction } from "@/lib/offline/call-action"
 import { payInvoiceAction } from "@/server/actions/credit-cards"
 import { toastCreated } from "@/components/transactions/undo-toast"
 
@@ -77,7 +78,7 @@ export function PayInvoiceForm({
     }
     setErrors({})
     setPending(true)
-    const result = await payInvoiceAction(parsed.data)
+    const result = await callAction(payInvoiceAction(parsed.data))
     setPending(false)
     if (!result.ok) {
       setFormError(result.error)

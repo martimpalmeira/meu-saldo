@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select"
 import { BRAZIL_TIMEZONES, otherTimezones } from "@/lib/catalog/timezones"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import { updatePreferencesAction } from "@/server/actions/profile"
 
 const WEEK_STARTS = [
@@ -44,7 +45,7 @@ export function PreferencesForm({
         e.preventDefault()
         setPending(true)
         setError(null)
-        const result = await updatePreferencesAction({ timezone, weekStartsOn })
+        const result = await callAction(updatePreferencesAction({ timezone, weekStartsOn }))
         setPending(false)
         if (!result.ok) {
           setError(result.error)

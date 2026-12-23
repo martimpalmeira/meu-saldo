@@ -358,8 +358,20 @@ function transactionsLink(period: ReportPeriod) {
   }
 }
 
+/**
+ * React's cache() compares arguments by identity, so a `{ kind, month }` built by each section
+ * would never hit. The period travels as a string and the report is computed once per request.
+ */
+const cachedReport = cache((userId: string, periodKey: string, today: IsoDate) =>
+  buildReport(userId, JSON.parse(periodKey) as ReportPeriod, today),
+)
+
 /** The whole report for a period (spec 8.2 and 8.3). Cached per request. */
-export const getReport = cache(async (userId: string, period: ReportPeriod, today: IsoDate) => {
+export function getReport(userId: string, period: ReportPeriod, today: IsoDate) {
+  return cachedReport(userId, JSON.stringify(period), today)
+}
+
+async function buildReport(userId: string, period: ReportPeriod, today: IsoDate) {
   const { from, to } = periodBounds(period)
   const prev = previousPeriod(period)
   const prevBounds = periodBounds(prev)
@@ -644,6 +656,6 @@ export const getReport = cache(async (userId: string, period: ReportPeriod, toda
     insights,
     hasData: income > 0n || expense > 0n,
   }
-})
+}
 
 export type Report = Awaited<ReturnType<typeof getReport>>

@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import { markNotificationsReadAction } from "@/server/actions/planning"
 
 export type NotificationRow = {
@@ -34,7 +35,7 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
   const unread = items.filter((i) => !i.read).length
 
   async function open(item: NotificationRow) {
-    if (!item.read) await markNotificationsReadAction({ ids: [item.id] })
+    if (!item.read) await callAction(markNotificationsReadAction({ ids: [item.id] }))
     if (item.link) router.push(item.link as never)
     else router.refresh()
   }
@@ -65,7 +66,7 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
             disabled={pending}
             onClick={async () => {
               setPending(true)
-              const result = await markNotificationsReadAction({ ids: null })
+              const result = await callAction(markNotificationsReadAction({ ids: null }))
               setPending(false)
               if (!result.ok) toast.error(result.error)
             }}

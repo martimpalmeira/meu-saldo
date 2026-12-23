@@ -149,6 +149,27 @@ export const transactionInputSchema = z.discriminatedUnion("type", [
     }),
 ])
 
+/** A new transaction plus the id made on the device, which makes sending it twice harmless. */
+export const newTransactionSchema = transactionInputSchema.and(
+  z.object({ clientId: z.uuid().optional() }),
+)
+
+/** How many waiting entries go in one request of POST /api/lancamentos. */
+export const OFFLINE_BATCH = 25
+
+/**
+ * Entries made without internet. Only the envelope is checked here: each entry is validated on
+ * its own, so a bad one never holds back the others. `userId` is who made them on the device; it
+ * is only compared with the session, never used to read or write data.
+ */
+export const offlineBatchSchema = z.object({
+  userId: z.uuid(),
+  entries: z
+    .array(z.object({ clientId: z.uuid(), values: z.unknown() }))
+    .min(1)
+    .max(OFFLINE_BATCH),
+})
+
 export type TransactionInput = z.output<typeof transactionInputSchema>
 export type TransactionFormInput = z.input<typeof transactionInputSchema>
 

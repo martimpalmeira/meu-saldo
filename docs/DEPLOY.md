@@ -166,6 +166,14 @@ No celular e no computador:
 - **Previews (pull requests):** a Vercel monta um preview para cada PR, inclusive os do Dependabot. Para o build do preview passar, cadastre as variáveis também em **Preview**, usando o banco e o Redis de **desenvolvimento**, nunca os de produção. Nos previews, as migrações só rodam se você criar `MIGRATE_ON_PREVIEW=1`. Faça isso só se cada preview tiver o próprio banco (integração Neon com "branch por preview").
 - **Dependências:** o Dependabot abre PRs semanais. Se o CI ficar verde, pode aceitar as atualizações pequenas.
 
+## Para o app ficar o mais rápido possível
+
+O código já está otimizado; estes três pontos dependem das suas contas:
+
+1. **Upstash em São Paulo.** Toda ação (salvar, editar, excluir) consulta o Upstash antes. Confira a região no painel: se não for `sa-east-1`, crie outro banco em São Paulo e troque as duas variáveis na Vercel. Não há dados para copiar (são só contadores de tentativas).
+2. **Neon em São Paulo** (`sa-east-1`), a mesma região das funções da Vercel.
+3. **Primeiro acesso depois de um tempo parado.** No plano gratuito, o Neon desliga o banco após 5 minutos sem uso, e o primeiro acesso seguinte espera algumas centenas de milissegundos. Só um plano pago permite desligar isso (**Scale to zero**). Só vale a pena quando houver usuários de verdade.
+
 ## Problemas comuns
 
 | O que aparece                                         | O que fazer                                                                                                                                                                               |

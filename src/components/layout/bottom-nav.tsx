@@ -1,11 +1,11 @@
 "use client"
 
 import { Ellipsis, Plus } from "lucide-react"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuickAdd } from "@/components/forms/quick-add"
 import { cn } from "@/lib/utils"
 import { isActivePath, MORE_ITEMS, NAV, type NavItem } from "./nav-config"
+import { NavLink } from "./nav-link"
 
 function Tab({
   item,
@@ -16,7 +16,7 @@ function Tab({
 }) {
   const Icon = item.icon
   return (
-    <Link
+    <NavLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -26,7 +26,7 @@ function Tab({
     >
       <Icon aria-hidden className={cn("size-5", active && "stroke-[2.4]")} />
       {item.label}
-    </Link>
+    </NavLink>
   )
 }
 

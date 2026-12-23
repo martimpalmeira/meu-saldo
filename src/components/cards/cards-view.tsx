@@ -31,6 +31,7 @@ import { formatShortDate } from "@/lib/dates"
 import { invoiceLabel } from "@/lib/invoice"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import {
   createCreditCardAction,
   deleteCreditCardAction,
@@ -90,10 +91,12 @@ function CardTile({
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={async () => {
-                const result = await setCreditCardArchivedAction({
-                  id: card.id,
-                  archived: !archived,
-                })
+                const result = await callAction(
+                  setCreditCardArchivedAction({
+                    id: card.id,
+                    archived: !archived,
+                  }),
+                )
                 if (result.ok)
                   toast.success(
                     archived
@@ -249,7 +252,7 @@ export function CardsView({
         confirmLabel="Excluir cartão"
         onConfirm={async () => {
           if (!deleting) return
-          const result = await deleteCreditCardAction({ id: deleting.id })
+          const result = await callAction(deleteCreditCardAction({ id: deleting.id }))
           if (!result.ok) return result.error
           toast.success("Cartão excluído.")
         }}

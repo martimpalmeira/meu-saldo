@@ -1,15 +1,25 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { Suspense } from "react"
 import { QuickAddProvider } from "@/components/forms/quick-add"
 import { AppHeader } from "@/components/layout/app-header"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { BottomNav } from "@/components/layout/bottom-nav"
+import { NotificationBell } from "@/components/layout/notification-bell"
 import { ThemeSync } from "@/components/layout/theme-sync"
+import { ConnectionStatus } from "@/components/offline/connection-status"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { requireSession } from "@/server/auth/session"
-import { todayInTimeZone } from "@/lib/dates"
+import { type IsoDate, todayInTimeZone } from "@/lib/dates"
 import { checkUserInvoiceDueAlerts, countUnread } from "@/server/data/notifications"
 import { getPreferences } from "@/server/data/preferences"
+
+/** Loads on its own, so the page never waits for the counter. */
+async function UnreadBell({ userId, today }: { userId: string; today: IsoDate }) {
+  // Invoices due soon show up in the bell even before the daily cron runs (idempotent).
+  await checkUserInvoiceDueAlerts(userId, today)
+  return <NotificationBell unread={await countUnread(userId)} />
+}
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user } = await requireSession()
@@ -18,12 +28,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!prefs.onboardingCompletedAt) redirect("/onboarding")
   // Remembers a collapsed sidebar across reloads (cookie written by SidebarProvider).
   const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false"
-  // Invoices due soon show up in the bell even before the daily cron runs (idempotent).
-  await checkUserInvoiceDueAlerts(user.id, todayInTimeZone(prefs.timezone))
-  const unread = await countUnread(user.id)
 
   return (
-    <QuickAddProvider>
+    <QuickAddProvider userId={user.id}>
       <SidebarProvider defaultOpen={sidebarOpen}>
         <a
           href="#conteudo"
@@ -34,9 +41,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <AppSidebar />
         <SidebarInset className="min-w-0 bg-background">
           <AppHeader
+            userId={user.id}
             user={{ name: user.name, email: user.email, image: user.image ?? null }}
-            unread={unread}
+            bell={
+              <Suspense fallback={<NotificationBell />}>
+                <UnreadBell userId={user.id} today={todayInTimeZone(prefs.timezone)} />
+              </Suspense>
+            }
           />
+          <ConnectionStatus userId={user.id} />
           <main
             id="conteudo"
             tabIndex={-1}

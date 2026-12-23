@@ -27,7 +27,7 @@ test("weekly expense with Repetir: past ones created, edit the next ones, pause 
   await expect(dialog).toBeHidden()
 
   await page.goto("/recorrentes")
-  await expect(page.getByText("Nenhum lançamento recorrente")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Nenhum lançamento recorrente" })).toBeVisible()
   await page.getByRole("button", { name: "Nova recorrência" }).click()
   dialog = page.getByRole("dialog", { name: "Novo lançamento" })
   await expect(dialog.getByLabel("Quanto você gastou?")).toBeFocused()
@@ -53,7 +53,8 @@ test("weekly expense with Repetir: past ones created, edit the next ones, pause 
   const upcoming = page
     .getByText("Próximos 30 dias")
     .locator("xpath=ancestor::*[@data-slot='card'][1]")
-  await expect(upcoming.getByText("Feira")).toHaveCount(4)
+  // Exact: "Terça-feira" also contains it on some days.
+  await expect(upcoming.getByText("Feira", { exact: true })).toHaveCount(4)
   await shot(page, `${tag}-recurrences`)
 
   // Three occurrences already in the list (two weeks ago, last week, today).
@@ -87,5 +88,5 @@ test("weekly expense with Repetir: past ones created, edit the next ones, pause 
   await page.getByRole("alertdialog").getByRole("button", { name: "Encerrar" }).click()
   await expect(page.getByText("Recorrência encerrada.")).toBeVisible()
   await expect(page.getByText("Encerradas (1)")).toBeVisible()
-  await expect(page.getByText("Nenhum lançamento recorrente")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Nenhum lançamento recorrente" })).toBeVisible()
 })

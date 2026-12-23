@@ -121,7 +121,14 @@ const SECTIONS: LegalSection[] = [
           <li>o tema escolhido (claro ou escuro) e se você dispensou o convite para instalar;</li>
           <li>
             arquivos do próprio app (visual, fontes e ícones), para ele abrir mais rápido.{" "}
-            <strong>As suas informações financeiras nunca ficam guardadas no aparelho.</strong>
+            <strong>
+              Seus saldos e os lançamentos já enviados nunca ficam guardados no aparelho.
+            </strong>
+          </li>
+          <li>
+            para você poder lançar sem internet: os nomes das suas contas, cartões e categorias
+            (apagados quando você sai da conta) e os lançamentos feitos sem conexão, só até eles
+            serem enviados.
           </li>
         </ul>
       </>
@@ -229,7 +236,10 @@ export default function PrivacidadePage() {
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           <li>Guardamos só o necessário para o app funcionar e proteger a sua conta.</li>
           <li>Não vendemos dados, não mostramos anúncios e não pedimos senha do banco.</li>
-          <li>As suas finanças nunca ficam salvas no aparelho.</li>
+          <li>
+            Seus saldos e o seu histórico nunca ficam salvos no aparelho; só o que você lança sem
+            internet, até ser enviado.
+          </li>
           <li>Baixe ou apague tudo quando quiser, em Configurações › Dados.</li>
         </ul>
       }

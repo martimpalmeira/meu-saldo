@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { BUDGET_GROUPS, type BudgetGroupKey } from "@/lib/catalog/labels"
+import { callAction } from "@/lib/offline/call-action"
 import { cn } from "@/lib/utils"
 import { categorySchema } from "@/lib/validators/finance"
 import type { ActionResult } from "@/server/actions/result"
@@ -54,7 +55,7 @@ export function CategoryForm({
 
   const submit = form.handleSubmit(async (values) => {
     setFormError(null)
-    const result = await onSubmit(values)
+    const result = await callAction(onSubmit(values))
     if (!result.ok) {
       setFormError(result.error)
       return

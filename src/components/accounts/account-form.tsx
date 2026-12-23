@@ -15,6 +15,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { ACCOUNT_ICON_KEYS } from "@/lib/catalog/icons"
 import { ACCOUNT_TYPES, type AccountTypeKey } from "@/lib/catalog/labels"
+import { callAction } from "@/lib/offline/call-action"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import { accountSchema } from "@/lib/validators/finance"
@@ -62,7 +63,7 @@ export function AccountForm({
 
   const submit = form.handleSubmit(async (values) => {
     setFormError(null)
-    const result = await onSubmit(values)
+    const result = await callAction(onSubmit(values))
     if (!result.ok) {
       setFormError(result.error)
       return

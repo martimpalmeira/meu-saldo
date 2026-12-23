@@ -45,7 +45,6 @@ const NO_INPUT = new Set([
   "finishOnboardingAction",
   "revokeOtherSessionsAction",
   "signOutAction",
-  "getTransactionFormDataAction",
   "markNotificationsReadAction",
   "loadTransactionsPageAction",
 ])

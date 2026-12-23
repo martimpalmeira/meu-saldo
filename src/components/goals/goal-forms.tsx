@@ -23,6 +23,7 @@ import { addDays, formatShortDate } from "@/lib/dates"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import { contributionSchema, goalSchema } from "@/lib/validators/planning"
+import { callAction } from "@/lib/offline/call-action"
 import {
   addContributionAction,
   createGoalAction,
@@ -81,8 +82,8 @@ export function GoalForm({
     setErrors({})
     setPending(true)
     const result = goal
-      ? await updateGoalAction({ ...parsed.data, id: goal.id })
-      : await createGoalAction(parsed.data)
+      ? await callAction(updateGoalAction({ ...parsed.data, id: goal.id }))
+      : await callAction(createGoalAction(parsed.data))
     setPending(false)
     if (!result.ok) {
       setFormError(result.error)
@@ -203,7 +204,7 @@ export function ContributionForm({
     }
     setErrors({})
     setPending(true)
-    const result = await addContributionAction(parsed.data)
+    const result = await callAction(addContributionAction(parsed.data))
     setPending(false)
     if (!result.ok) setFormError(result.error)
     else onDone(result.data.achieved)
@@ -296,7 +297,7 @@ export function ContributionHistory({ goal }: { goal: GoalItem }) {
 
   useEffect(() => {
     let cancelled = false
-    listContributionsAction({ goalId: goal.id }).then((result) => {
+    callAction(listContributionsAction({ goalId: goal.id })).then((result) => {
       if (cancelled) return
       if (result.ok) setItems(result.data)
       else setError(result.error)
@@ -342,7 +343,7 @@ export function ContributionHistory({ goal }: { goal: GoalItem }) {
               size="icon"
               aria-label={`Excluir registro de ${formatShortDate(c.date)}`}
               onClick={async () => {
-                const result = await deleteContributionAction({ id: c.id })
+                const result = await callAction(deleteContributionAction({ id: c.id }))
                 if (!result.ok) toast.error(result.error)
                 else {
                   toast.success("Registro excluído.")

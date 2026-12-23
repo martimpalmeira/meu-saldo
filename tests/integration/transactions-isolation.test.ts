@@ -5,7 +5,6 @@ import type { TransactionInput } from "@/lib/validators/transactions"
 import {
   createTransactionAction,
   deleteTransactionsAction,
-  getTransactionFormDataAction,
   loadTransactionsPageAction,
   recategorizeTransactionsAction,
   restoreTransactionsAction,
@@ -29,6 +28,7 @@ import {
   setTransactionsStatus,
   updateTransaction,
 } from "@/server/data/transactions"
+import { getTransactionFormData } from "@/server/data/transaction-form"
 import { db } from "@/server/db"
 import { transaction } from "@/server/db/schema"
 import { createVerifiedUser, requestHeaders } from "./helpers"
@@ -229,13 +229,10 @@ describe("transaction isolation (Server Actions)", () => {
     })
     expect(page.ok).toBe(true)
     expect(page.ok && page.data.items).toEqual([])
-    const form = await getTransactionFormDataAction()
-    expect(form.ok).toBe(true)
-    if (form.ok) {
-      expect(form.data.accounts.map((a) => a.id)).toEqual([s.brunoAccount.id])
-      expect(form.data.categories.some((c) => c.id === s.anaCategory.id)).toBe(false)
-      expect(form.data.suggestions).toEqual([])
-    }
+    const form = await getTransactionFormData(s.brunoId)
+    expect(form.accounts.map((a) => a.id)).toEqual([s.brunoAccount.id])
+    expect(form.categories.some((c) => c.id === s.anaCategory.id)).toBe(false)
+    expect(form.suggestions).toEqual([])
   })
 
   it("ignores a userId sent by the client", async () => {
@@ -251,6 +248,5 @@ describe("transaction isolation (Server Actions)", () => {
 
   it("requires a session", async () => {
     await expect(deleteTransactionsAction({ ids: [] })).rejects.toThrow(/NEXT_REDIRECT:\/entrar/)
-    await expect(getTransactionFormDataAction()).rejects.toThrow(/NEXT_REDIRECT:\/entrar/)
   })
 })

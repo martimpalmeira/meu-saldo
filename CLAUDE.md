@@ -119,6 +119,15 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 - Testes de qualidade: `e2e/a11y.spec.ts` (axe sem problemas sérios/críticos + console sem erros/avisos/CSP, temas claro e escuro), `e2e/keyboard.spec.ts` (foco visível) e `e2e/pwa.spec.ts`. Página nova? Acrescente-a à lista do `a11y.spec.ts`.
 - Lighthouse: o MCP falha no Windows (EPERM na pasta temporária); abra o Chromium do Playwright com `--remote-debugging-port` e rode `pnpm dlx lighthouse@12 <url> --port=<porta>` contra o build de produção.
 
+## Uso sem internet e velocidade
+
+- **Fila offline** (`src/lib/offline/`): `storage.ts` (IndexedDB: nomes para o formulário + lançamentos por enviar, nada além disso), `send.ts` (envio, usado pela página **e** pelo service worker: não importe nada pesado nem do servidor ali), `outbox.ts` (estado na página, `createOrWait`), `protocol.ts` (tipos). UI em `components/offline/`. O nome na interface é "aguardando internet", nunca "pendente" (que já significa "ainda não pago").
+- Lançamento novo sempre leva `clientId` (UUID do aparelho); `createTransaction(userId, input, clientId)` grava o id em `client_request` na mesma transação e ignora repetições. Envio em lote: `POST /api/lancamentos`; dados do formulário: `GET /api/lancamentos` (`getTransactionFormData`, sem saldos).
+- Só lançamento **novo** funciona sem internet. Toda outra Server Action chamada no cliente passa por `callAction(xAction(...))`: sem conexão vira erro amigável em vez de travar o botão, e depois de um sucesso atualiza os nomes guardados.
+- A página `/offline` aparece no endereço que a pessoa abriu; o service worker guarda os scripts dela no cache `offline-page` (`offlineScripts`). Não use `next/dynamic` nela: um pedaço carregado depois não estaria no cache.
+- `experimental.useOffline` do Next fica **desligado**: ele segura a ação até a rede voltar, e a fila precisa saber da falha na hora.
+- **Velocidade:** `staleTimes` (30 s) + `<NavLink>` (carrega a página ao apontar/tocar). Alterou dados fora de uma Server Action? Chame `router.refresh()`. Leituras usadas por várias seções da mesma página usam `cache()` do React **só com argumentos primitivos** (objeto novo a cada chamada nunca acerta o cache; veja `getReport`).
+
 ## Hardening e deploy (Fase 10 em diante)
 
 - Segurança: `docs/SECURITY.md` é o relatório vivo. Mudou algo de autenticação, autorização, cabeçalhos, logs ou dados pessoais? Atualize-o.

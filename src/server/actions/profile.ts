@@ -27,7 +27,7 @@ export async function updatePreferencesAction(input: unknown) {
   const result = await runAction(preferencesSchema.omit({ theme: true }), input, (userId, values) =>
     updatePreferences(userId, values),
   )
-  if (result.ok) revalidatePath("/configuracoes/preferencias")
+  if (result.ok) revalidatePath("/", "layout")
   return result
 }
 

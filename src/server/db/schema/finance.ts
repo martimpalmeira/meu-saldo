@@ -10,6 +10,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -358,4 +359,22 @@ export const transaction = pgTable(
       sql`(${t.type} = 'expense' AND ${t.direction} = 'out') OR (${t.type} = 'income' AND ${t.direction} = 'in') OR (${t.type} = 'transfer' AND ${t.transferGroupId} IS NOT NULL)`,
     ),
   ],
+)
+
+/**
+ * Submissions already saved, for idempotency: the app sends every new transaction with an id made
+ * on the device, written here in the same database transaction. Sending it again (no answer
+ * because the connection dropped, an entry waiting offline) then creates nothing. Technical only:
+ * no financial data; old rows are purged by the daily cron.
+ */
+export const clientRequest = pgTable(
+  "client_request",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: "client_request_pk", columns: [t.userId, t.clientId] })],
 )

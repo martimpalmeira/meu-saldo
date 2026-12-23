@@ -1,5 +1,6 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 import {
@@ -73,5 +74,7 @@ export async function skipStepAction(input: unknown) {
 export async function finishOnboardingAction() {
   const result = await runAction(z.undefined(), undefined, (userId) => completeOnboarding(userId))
   if (!result.ok) return result
+  // The browser may remember that /inicio led back here (staleTimes in next.config.ts).
+  revalidatePath("/", "layout")
   redirect("/inicio")
 }

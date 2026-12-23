@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { fiftyThirtyTwenty, formatCents } from "@/lib/money"
 import { profileSchema } from "@/lib/validators/finance"
+import { callAction } from "@/lib/offline/call-action"
 import {
   finishOnboardingAction,
   saveAccountStepAction,
@@ -94,7 +95,7 @@ export function OnboardingFlow({
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1))
   const skip = async (to: number) => {
-    const result = await skipStepAction({ step: to })
+    const result = await callAction(skipStepAction({ step: to }))
     if (!result.ok) {
       toast.error(result.error)
       return
@@ -103,7 +104,7 @@ export function OnboardingFlow({
   }
   const finish = () =>
     startFinishing(async () => {
-      const result = await finishOnboardingAction()
+      const result = await callAction(finishOnboardingAction())
       // On success the action redirects; we only get here on failure.
       if (result && !result.ok) toast.error(result.error)
       router.refresh()
@@ -164,7 +165,7 @@ export function OnboardingFlow({
             key={accounts.length}
             submitLabel={accounts.length > 0 ? "Adicionar e continuar" : "Salvar e continuar"}
             onSubmit={async (values) => {
-              const result = await saveAccountStepAction(values)
+              const result = await callAction(saveAccountStepAction(values))
               if (result.ok) setAccounts((list) => [...list, result.data])
               return result
             }}
@@ -237,7 +238,7 @@ function NameStep({ initialName, onDone }: { initialName: string; onDone: () => 
           return
         }
         setPending(true)
-        const result = await saveNameStepAction(parsed.data)
+        const result = await callAction(saveNameStepAction(parsed.data))
         setPending(false)
         if (!result.ok) {
           setError(result.error)
@@ -341,7 +342,7 @@ function CategoriesStep({
         disabled={pending}
         onClick={async () => {
           setPending(true)
-          const result = await saveCategoriesStepAction({ archiveIds: [...unchecked] })
+          const result = await callAction(saveCategoriesStepAction({ archiveIds: [...unchecked] }))
           setPending(false)
           if (!result.ok) {
             setError(result.error)
@@ -444,7 +445,7 @@ function IncomeStep({
           disabled={pending || income === 0n}
           onClick={async () => {
             setPending(true)
-            const result = await saveIncomeStepAction({ monthlyIncomeCents: income })
+            const result = await callAction(saveIncomeStepAction({ monthlyIncomeCents: income }))
             setPending(false)
             if (!result.ok) {
               setError(result.error)

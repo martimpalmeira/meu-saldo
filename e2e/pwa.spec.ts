@@ -55,10 +55,12 @@ test("installable PWA: manifest, icons, service worker, offline page (spec 9)", 
   await context.setOffline(true)
   await page.goto("/relatorios").catch(() => undefined)
   await expect(page.getByRole("heading", { name: "Você está sem internet" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Tentar de novo" })).toBeVisible()
   await shot(page, `offline-${test.info().project.name}`)
   await context.setOffline(false)
-  await page.getByRole("link", { name: "Tentar de novo" }).click()
-  await expect(page).toHaveURL(/\/inicio$/)
+  // It opens the page the user wanted by itself; the button is there for when it does not.
+  await expect(page.getByRole("heading", { name: "Relatórios", level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/relatorios$/)
 })
 
 test.describe("install invitation on iPhone (Safari has no install dialog)", () => {

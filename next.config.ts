@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
     ],
   },
   reactStrictMode: true,
+  experimental: {
+    // Going back to a page seen a moment ago is instant. Any change made in the app clears this
+    // cache (revalidatePath / router.refresh), and so does coming back to the app after a while
+    // (components/offline/connection-status.tsx), for changes made on another device.
+    staleTimes: { dynamic: 30, static: 180 },
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }]
   },

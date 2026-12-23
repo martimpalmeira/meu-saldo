@@ -31,6 +31,7 @@ import {
 import { formatDayLabel, formatShortDate } from "@/lib/dates"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import {
   deleteRecurrenceAction,
   endRecurrenceAction,
@@ -59,7 +60,7 @@ function RuleRow({
   const source = rule.cardName ?? rule.accountName
   async function togglePause() {
     const paused = rule.state === "active"
-    const result = await setRecurrencePausedAction({ id: rule.id, paused })
+    const result = await callAction(setRecurrencePausedAction({ id: rule.id, paused }))
     if (result.ok) {
       toast.success(
         paused ? "Recorrência pausada. Nada novo entra até você retomar." : "Recorrência retomada.",
@@ -297,8 +298,8 @@ export function RecurrencesView({
           if (!confirm) return
           const result =
             confirm.kind === "end"
-              ? await endRecurrenceAction({ id: confirm.rule.id })
-              : await deleteRecurrenceAction({ id: confirm.rule.id })
+              ? await callAction(endRecurrenceAction({ id: confirm.rule.id }))
+              : await callAction(deleteRecurrenceAction({ id: confirm.rule.id }))
           if (!result.ok) return result.error
           toast.success(confirm.kind === "end" ? "Recorrência encerrada." : "Recorrência excluída.")
         }}

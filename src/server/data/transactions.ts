@@ -25,6 +25,7 @@ import type { InstallmentScope, TransactionInput } from "@/lib/validators/transa
 import { db } from "@/server/db"
 import {
   category,
+  clientRequest,
   creditCard,
   financialAccount,
   recurringRule,
@@ -347,9 +348,25 @@ export async function purgeDeleted(ex: Executor, userId: string) {
  * Creates a transaction. With "Repetir" it becomes the first occurrence of a new recurring rule,
  * and the occurrences already due (start date in the past) are created too; all are returned,
  * so "Desfazer" removes everything.
+ *
+ * `clientId` (made on the device) makes it idempotent: a submission already saved creates nothing
+ * and returns no rows. Two at the same time are safe too: the second insert waits for the first.
+ * If the transaction fails, the id is rolled back with it and can be used again.
  */
-export async function createTransaction(userId: string, input: TransactionInput) {
+export async function createTransaction(
+  userId: string,
+  input: TransactionInput,
+  clientId?: string,
+): Promise<TransactionRow[]> {
   return db.transaction(async (tx) => {
+    if (clientId) {
+      const fresh = await tx
+        .insert(clientRequest)
+        .values({ userId, clientId })
+        .onConflictDoNothing()
+        .returning({ clientId: clientRequest.clientId })
+      if (fresh.length === 0) return []
+    }
     await validateRefs(tx, userId, input)
     let values = await rowsFor(tx, userId, input)
     let ruleId: string | null = null
@@ -385,6 +402,18 @@ export async function createTransaction(userId: string, input: TransactionInput)
     await refreshInvoices(tx, userId, rows.map((r) => r.invoiceId).filter(notNull))
     return rows
   })
+}
+
+/** Far longer than any entry waits on a device. */
+const CLIENT_REQUEST_RETENTION = sql`interval '6 months'`
+
+/** Daily cron: forgets old submission ids. */
+export async function purgeOldClientRequests() {
+  const rows = await db
+    .delete(clientRequest)
+    .where(lt(clientRequest.createdAt, sql`now() - ${CLIENT_REQUEST_RETENTION}`))
+    .returning({ clientId: clientRequest.clientId })
+  return rows.length
 }
 
 const PAYMENT_LOCKED =

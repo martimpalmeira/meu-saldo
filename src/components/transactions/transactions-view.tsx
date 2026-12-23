@@ -35,6 +35,7 @@ import {
   type TransactionFilters,
 } from "@/lib/transaction-filters"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import {
   deleteTransactionsAction,
   loadTransactionsPageAction,
@@ -118,7 +119,7 @@ export function TransactionsView({
   const loadMore = () => {
     if (!nextCursor) return
     startLoadingMore(async () => {
-      const result = await loadTransactionsPageAction({ params, cursor: nextCursor })
+      const result = await callAction(loadTransactionsPageAction({ params, cursor: nextCursor }))
       if (result.ok) setExtra((e) => [...e, result.data])
       else toast.error(result.error)
     })
@@ -134,7 +135,9 @@ export function TransactionsView({
 
   async function bulkPaid() {
     setBusy(true)
-    const result = await setTransactionsStatusAction({ ids: selectedIds, status: "paid" })
+    const result = await callAction(
+      setTransactionsStatusAction({ ids: selectedIds, status: "paid" }),
+    )
     setBusy(false)
     if (!result.ok) return toast.error(result.error)
     toast.success(
@@ -147,7 +150,7 @@ export function TransactionsView({
 
   async function bulkDelete() {
     setBusy(true)
-    const result = await deleteTransactionsAction({ ids: selectedIds })
+    const result = await callAction(deleteTransactionsAction({ ids: selectedIds }))
     setBusy(false)
     if (!result.ok) return toast.error(result.error)
     setHidden((h) => new Set([...h, ...result.data.ids]))
@@ -321,10 +324,12 @@ export function TransactionsView({
         onConfirm={async () => {
           if (recategorizeOptions.length === 0) return "Ajuste a seleção e tente de novo."
           if (!targetCategory) return "Escolha uma categoria."
-          const result = await recategorizeTransactionsAction({
-            ids: selectedIds,
-            categoryId: targetCategory,
-          })
+          const result = await callAction(
+            recategorizeTransactionsAction({
+              ids: selectedIds,
+              categoryId: targetCategory,
+            }),
+          )
           if (!result.ok) return result.error
           toast.success("Categoria alterada.")
           setSelected(new Set())

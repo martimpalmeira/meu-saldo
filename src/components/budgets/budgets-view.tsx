@@ -17,6 +17,7 @@ import { budgetLevel } from "@/lib/budgets"
 import { formatMonthLabel } from "@/lib/dates"
 import { fiftyThirtyTwenty, formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import {
   copyPreviousBudgetsAction,
   setBudgetAction,
@@ -104,7 +105,9 @@ function BudgetForm({
   const [pending, setPending] = useState(false)
   async function save(amountCents: bigint) {
     setPending(true)
-    const result = await setBudgetAction({ categoryId: item.categoryId, month, amountCents })
+    const result = await callAction(
+      setBudgetAction({ categoryId: item.categoryId, month, amountCents }),
+    )
     setPending(false)
     if (!result.ok) setError(result.error)
     else onDone(amountCents === 0n ? "Orçamento removido." : "Orçamento salvo.")
@@ -205,8 +208,8 @@ export function BudgetsView({ data, currentMonth }: { data: BudgetMonth; current
     setBusy(true)
     const result =
       kind === "copy"
-        ? await copyPreviousBudgetsAction({ month: data.month })
-        : await suggestBudgetsAction({ month: data.month })
+        ? await callAction(copyPreviousBudgetsAction({ month: data.month }))
+        : await callAction(suggestBudgetsAction({ month: data.month }))
     setBusy(false)
     if (!result.ok) {
       toast.error(result.error)

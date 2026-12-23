@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { callAction } from "@/lib/offline/call-action"
 import { deleteAccountAction } from "@/server/actions/account"
 
 export function ExportDataCard({ fallbackName }: { fallbackName: string }) {
@@ -60,11 +61,13 @@ function DeleteAccountForm({
         setPending(true)
         setError(null)
         // On success the action redirects to /conta-excluida.
-        const result = await deleteAccountAction({
-          confirmation,
-          password: hasPassword ? password : undefined,
-          code: twoFactorEnabled ? code : undefined,
-        })
+        const result = await callAction(
+          deleteAccountAction({
+            confirmation,
+            password: hasPassword ? password : undefined,
+            code: twoFactorEnabled ? code : undefined,
+          }),
+        )
         if (!result.ok) {
           setError(result.error)
           setPending(false)

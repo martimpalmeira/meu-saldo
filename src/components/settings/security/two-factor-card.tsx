@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { callAction } from "@/lib/offline/call-action"
 import {
   confirmTwoFactorAction,
   disableTwoFactorAction,
@@ -91,7 +92,7 @@ function ScanStep({ setup, onConfirmed }: { setup: TwoFactorSetup; onConfirmed: 
       return
     }
     setPending(true)
-    const result = await confirmTwoFactorAction({ code: value })
+    const result = await callAction(confirmTwoFactorAction({ code: value }))
     setPending(false)
     if (!result.ok) {
       setError(result.error)
@@ -265,7 +266,7 @@ export function TwoFactorCard({
               description="Digite sua senha para começar."
               submitLabel="Continuar"
               onSubmit={async (password) => {
-                const result = await startTwoFactorSetupAction({ password })
+                const result = await callAction(startTwoFactorSetupAction({ password }))
                 if (!result.ok) return result.error
                 setSetup(result.data)
                 setCodes(result.data.backupCodes)
@@ -291,7 +292,7 @@ export function TwoFactorCard({
               submitLabel="Desativar"
               destructive
               onSubmit={async (password) => {
-                const result = await disableTwoFactorAction({ password })
+                const result = await callAction(disableTwoFactorAction({ password }))
                 if (!result.ok) return result.error
                 toast.success("Verificação em duas etapas desativada.")
                 close()
@@ -305,7 +306,7 @@ export function TwoFactorCard({
               description="Os códigos antigos vão parar de funcionar."
               submitLabel="Gerar códigos"
               onSubmit={async (password) => {
-                const result = await regenerateBackupCodesAction({ password })
+                const result = await callAction(regenerateBackupCodesAction({ password }))
                 if (!result.ok) return result.error
                 setCodes(result.data.backupCodes)
                 setStep("codes")

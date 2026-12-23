@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { callAction } from "@/lib/offline/call-action"
 import { revokeOtherSessionsAction, revokeSessionAction } from "@/server/actions/security"
 
 export type SessionItem = {
@@ -52,7 +53,7 @@ function SessionRow({ item }: { item: SessionItem }) {
           aria-label={`Encerrar sessão: ${item.device}`}
           onClick={() =>
             startTransition(async () => {
-              const result = await revokeSessionAction({ sessionId: item.id })
+              const result = await callAction(revokeSessionAction({ sessionId: item.id }))
               if (result.ok) toast.success("Sessão encerrada.")
               else toast.error(result.error)
             })
@@ -88,7 +89,7 @@ export function SessionsCard({ sessions }: { sessions: SessionItem[] }) {
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await revokeOtherSessionsAction()
+                const result = await callAction(revokeOtherSessionsAction())
                 if (result.ok) toast.success("Pronto! Só este aparelho continua conectado.")
                 else toast.error(result.error)
               })

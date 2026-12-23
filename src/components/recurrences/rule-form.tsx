@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select"
 import { describeSchedule, type Frequency, REPEAT_PRESETS } from "@/lib/recurrence"
 import { recurringRuleSchema } from "@/lib/validators/recurrences"
+import { callAction } from "@/lib/offline/call-action"
 import { updateRecurrenceAction } from "@/server/actions/recurrences"
 import type { RecurrenceListItem } from "@/server/data/recurrences"
 
@@ -102,7 +103,7 @@ export function RuleForm({
     }
     setErrors({})
     setPending(true)
-    const result = await updateRecurrenceAction(parsed.data)
+    const result = await callAction(updateRecurrenceAction(parsed.data))
     setPending(false)
     if (!result.ok) setFormError(result.error)
     else onDone()

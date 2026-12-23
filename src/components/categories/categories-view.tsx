@@ -40,6 +40,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { asIconKey } from "@/lib/catalog/icons"
 import { BUDGET_GROUPS } from "@/lib/catalog/labels"
+import { callAction } from "@/lib/offline/call-action"
 import {
   createCategoryAction,
   deleteCategoryAction,
@@ -48,6 +49,7 @@ import {
   setCategoryArchivedAction,
   updateCategoryAction,
 } from "@/server/actions/categories"
+import type { ActionResult } from "@/server/actions/result"
 import type { CategoryRow } from "@/server/data/categories"
 import { CategoryForm, type CategoryFormValues } from "./category-form"
 
@@ -77,11 +79,8 @@ function moveId(ids: string[], index: number, delta: -1 | 1) {
   return next
 }
 
-async function notify(
-  promise: Promise<{ ok: true } | { ok: false; error: string }>,
-  success: string,
-) {
-  const result = await promise
+async function notify<T>(promise: Promise<ActionResult<T>>, success: string) {
+  const result = await callAction(promise)
   if (result.ok) toast.success(success)
   else toast.error(result.error)
 }
@@ -110,7 +109,7 @@ function CategoryRowItem({
     const ids = moveId(siblings, index, delta)
     if (!ids) return
     startTransition(async () => {
-      const result = await reorderCategoriesAction({ ids })
+      const result = await callAction(reorderCategoriesAction({ ids }))
       if (!result.ok) toast.error(result.error)
     })
   }
@@ -462,10 +461,12 @@ export function CategoriesView({
         onConfirm={async () => {
           if (!merging) return
           if (!mergeTarget) return "Escolha para qual categoria levar os itens."
-          const result = await mergeCategoriesAction({
-            sourceId: merging.id,
-            targetId: mergeTarget,
-          })
+          const result = await callAction(
+            mergeCategoriesAction({
+              sourceId: merging.id,
+              targetId: mergeTarget,
+            }),
+          )
           if (!result.ok) return result.error
           toast.success("Categorias mescladas.")
         }}
@@ -500,10 +501,12 @@ export function CategoriesView({
         onConfirm={async () => {
           if (!deleting) return
           if (deletingUsage > 0 && !moveTo) return "Escolha para onde levar os lançamentos."
-          const result = await deleteCategoryAction({
-            id: deleting.id,
-            moveToId: deletingUsage > 0 ? moveTo : null,
-          })
+          const result = await callAction(
+            deleteCategoryAction({
+              id: deleting.id,
+              moveToId: deletingUsage > 0 ? moveTo : null,
+            }),
+          )
           if (!result.ok) return result.error
           toast.success("Categoria excluída.")
         }}

@@ -44,6 +44,7 @@ export default defineConfig({
         "src/lib/env.ts",
         // Browser-only modules, exercised by the E2E suite (Playwright), not by Vitest.
         "src/lib/pwa/install-store.ts",
+        "src/lib/offline/storage.ts",
         "src/lib/auth-client.ts",
         "src/lib/zod-client-config.ts",
         // CLI entry point; the seed itself (services/demo-user.ts) is covered.

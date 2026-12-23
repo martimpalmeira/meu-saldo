@@ -32,6 +32,7 @@ import { asIconKey } from "@/lib/catalog/icons"
 import { ACCOUNT_TYPES } from "@/lib/catalog/labels"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/offline/call-action"
 import {
   createAccountAction,
   deleteAccountAction,
@@ -108,7 +109,9 @@ function AccountCard({
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={async () => {
-              const result = await setAccountArchivedAction({ id: account.id, archived: !archived })
+              const result = await callAction(
+                setAccountArchivedAction({ id: account.id, archived: !archived }),
+              )
               if (result.ok)
                 toast.success(
                   archived
@@ -260,7 +263,7 @@ export function AccountsView({
         confirmLabel="Excluir conta"
         onConfirm={async () => {
           if (!deleting) return
-          const result = await deleteAccountAction({ id: deleting.id })
+          const result = await callAction(deleteAccountAction({ id: deleting.id }))
           if (!result.ok) return result.error
           toast.success("Conta excluída.")
         }}

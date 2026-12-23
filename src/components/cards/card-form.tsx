@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { callAction } from "@/lib/offline/call-action"
 import { creditCardSchema } from "@/lib/validators/finance"
 import type { ActionResult } from "@/server/actions/result"
 
@@ -89,7 +90,7 @@ export function CardForm({
 
   const submit = form.handleSubmit(async (values) => {
     setFormError(null)
-    const result = await onSubmit(values)
+    const result = await callAction(onSubmit(values))
     if (!result.ok) {
       setFormError(result.error)
       return
