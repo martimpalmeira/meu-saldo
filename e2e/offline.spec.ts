@@ -136,6 +136,12 @@ test("an answer lost on the way never duplicates the transaction", async ({ page
 test("signing out erases the names, keeps unsent entries for their owner only", async ({
   page,
 }) => {
+  // page.route does not see the service worker, which would deliver the entry on its own.
+  await page.addInitScript(() => {
+    const manager = (window as unknown as { SyncManager?: { prototype: { register: unknown } } })
+      .SyncManager
+    if (manager) manager.prototype.register = () => Promise.resolve()
+  })
   await readyForOffline(page, "offline-sair")
   // The page is online, but the entries cannot be delivered.
   await page.route("**/api/lancamentos", (route) =>

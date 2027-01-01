@@ -55,6 +55,18 @@ test("expense shows up on the home screen and in the reports", async ({ page }, 
   // Reports: month by default, then quarter, year and a custom range.
   await page.goto("/relatorios")
   await expect(page.getByRole("region", { name: "Despesas por categoria" })).toBeVisible()
+  const sources = page.getByRole("region", { name: "Gastos por conta e cartão" })
+  const bank = sources.getByRole("group").filter({ hasText: "Banco" })
+  await expect(bank.getByText("Conta corrente")).toBeVisible()
+  await expect(bank.getByText("Com o que foi gasto")).toBeHidden()
+  await bank.getByText("Banco", { exact: true }).click()
+  await expect(bank.getByText("Com o que foi gasto")).toBeVisible()
+  await expect(bank.getByText("Alimentação", { exact: true })).toBeVisible()
+  await expect(bank.getByText("1 lançamento", { exact: true })).toBeVisible()
+  await expect(bank.getByRole("link", { name: "Ver lançamentos de Banco" })).toHaveAttribute(
+    "href",
+    /\/transacoes\?mes=\d{4}-\d{2}&conta=/,
+  )
   await expect(page.getByRole("region", { name: "Evolução" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Calendário de gastos" })).toBeVisible()
   const top = page.getByRole("region", { name: "Maiores despesas" })

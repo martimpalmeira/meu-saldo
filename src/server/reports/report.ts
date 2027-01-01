@@ -34,6 +34,14 @@ import {
   transaction,
 } from "@/server/db/schema"
 import { buildInsights, type InsightCategory } from "@/server/insights"
+import {
+  buildSources,
+  expensesBySourceMonth,
+  listSources,
+  topExpensesBySource,
+  totalsBySourceCategory,
+  transfersByAccount,
+} from "./sources"
 
 /*
  * Reports (spec 8). Sums happen in SQL (grouped by category, month or day, always scoped by
@@ -76,30 +84,6 @@ async function listReportCategories(userId: string) {
     })
     .from(category)
     .where(eq(category.userId, userId))
-}
-
-async function byCategory(userId: string, from: IsoDate, to: IsoDate) {
-  const rows = await db
-    .select({
-      categoryId: transaction.categoryId,
-      type: transaction.type,
-      total: sql<string>`SUM(${transaction.amountCents})`,
-    })
-    .from(transaction)
-    .where(
-      and(
-        alive(userId),
-        inArray(transaction.type, ["expense", "income"]),
-        gte(transaction.reportDate, from),
-        lte(transaction.reportDate, to),
-      ),
-    )
-    .groupBy(transaction.categoryId, transaction.type)
-  return rows.map((r) => ({
-    categoryId: r.categoryId,
-    type: r.type as Kind,
-    total: toBig(r.total),
-  }))
 }
 
 async function byCategoryMonth(userId: string, fromMonth: IsoMonth, toMonth: IsoMonth) {
@@ -211,37 +195,6 @@ async function fixedVersusVariable(userId: string, from: IsoDate, to: IsoDate) {
   return { recurring, installments, oneOff: toBig(row?.total) - recurring - installments }
 }
 
-async function cardsBilled(userId: string, from: IsoDate, to: IsoDate) {
-  const rows = await db
-    .select({
-      cardId: creditCard.id,
-      name: creditCard.name,
-      color: creditCard.color,
-      total: sql<string>`COALESCE(SUM(${transaction.amountCents}), 0)`,
-    })
-    .from(creditCard)
-    .leftJoin(
-      transaction,
-      and(
-        eq(transaction.userId, creditCard.userId),
-        eq(transaction.creditCardId, creditCard.id),
-        isNull(transaction.deletedAt),
-        eq(transaction.type, "expense"),
-        gte(transaction.reportDate, from),
-        lte(transaction.reportDate, to),
-      ),
-    )
-    .where(eq(creditCard.userId, userId))
-    .groupBy(creditCard.id)
-    .orderBy(creditCard.name)
-  return rows.map((r) => ({
-    cardId: r.cardId,
-    name: r.name,
-    color: r.color,
-    totalCents: toBig(r.total),
-  }))
-}
-
 /** Installments already booked in the next `months` months after the current one. */
 export async function committedInstallments(userId: string, today: IsoDate, months = 6) {
   const current = monthOf(today)
@@ -345,7 +298,7 @@ function buildMonthlySeries(rows: Awaited<ReturnType<typeof byCategoryMonth>>, m
 
 function transactionsLink(period: ReportPeriod) {
   const { from, to } = periodBounds(period)
-  return (filters: { categoryId?: string; type?: "despesa" | "receita" }) => {
+  return (filters: { categoryId?: string; accountId?: string; type?: "despesa" | "receita" }) => {
     const p = new URLSearchParams()
     if (period.kind === "month") p.set("mes", period.month)
     else {
@@ -353,6 +306,7 @@ function transactionsLink(period: ReportPeriod) {
       p.set("ate", to)
     }
     if (filters.type) p.set("tipo", filters.type)
+    if (filters.accountId) p.set("conta", filters.accountId)
     if (filters.categoryId) p.set("categoria", filters.categoryId)
     return `/transacoes?${p.toString()}`
   }
@@ -384,6 +338,7 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
       : addMonths(startMonth, -3)
   const paceFrom = period.kind === "month" ? monthBounds(addMonths(period.month, -3)).start : from
   const dailyFrom = paceFrom < from ? paceFrom : from
+  const sparkMonths = Array.from({ length: 6 }, (_, i) => addMonths(endMonth, i - 5))
 
   const [
     cats,
@@ -393,28 +348,34 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
     daily,
     top,
     fixed,
-    billed,
     committed,
     budgets,
     contributions,
     goals,
     rules,
     prefs,
+    sourceList,
+    sourceMonthly,
+    sourceTop,
+    transfers,
   ] = await Promise.all([
     listReportCategories(userId),
-    byCategory(userId, from, to),
-    byCategory(userId, prevBounds.from, prevBounds.to),
+    totalsBySourceCategory(userId, from, to),
+    totalsBySourceCategory(userId, prevBounds.from, prevBounds.to),
     byCategoryMonth(userId, seriesFrom, endMonth),
     expensesByDay(userId, dailyFrom, to),
     topExpenses(userId, from, to),
     fixedVersusVariable(userId, from, to),
-    cardsBilled(userId, from, to),
     committedInstallments(userId, today),
     budgetsFor(userId, months),
     contributionsIn(userId, from, to),
     listGoals(userId, today),
     listRecurrences(userId, today),
     getPreferences(userId),
+    listSources(userId),
+    expensesBySourceMonth(userId, sparkMonths[0]!, endMonth),
+    topExpensesBySource(userId, from, to),
+    transfersByAccount(userId, from, to),
   ])
   const catMap = new Map(cats.map((c) => [c.id, c as ReportCategory]))
   const sum = (rows: { type: Kind; total: bigint }[], type: Kind) =>
@@ -450,7 +411,6 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
     previous.filter((r) => r.type === "expense"),
     catMap,
   )
-  const sparkMonths = Array.from({ length: 6 }, (_, i) => addMonths(endMonth, i - 5))
   const sparkByMonth = new Map(
     sparkMonths.map((m) => [
       m,
@@ -483,6 +443,18 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
         .sort((a, b) => (b.totalCents > a.totalCents ? 1 : -1)),
     }))
     .sort((a, b) => (b.totalCents > a.totalCents ? 1 : -1))
+
+  // Spending by account and card (not in the spec; asked for later).
+  const sources = buildSources({
+    sources: sourceList,
+    current,
+    previous,
+    monthly: sourceMonthly,
+    sparkMonths,
+    top: sourceTop,
+    transfers,
+    categories: catMap,
+  })
 
   // 3. Evolution: last 12 months up to the end of the period.
   const evolution = buildMonthlySeries(
@@ -627,6 +599,8 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
             spentCents: b.spentCents,
           }))
         : [],
+    sources: sources.rows,
+    cardShare: { current: sources.split.cardShare, previous: sources.split.previousCardShare },
     link: transactionsLink(period),
   })
 
@@ -638,6 +612,7 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
     previousLabel: periodLabel(prev),
     summary,
     categories,
+    sources,
     evolution,
     pace,
     calendar,
@@ -650,7 +625,18 @@ async function buildReport(userId: string, period: ReportPeriod, today: IsoDate)
       real: { essentials: groups.essentials, lifestyle: groups.lifestyle, savings: realSavings },
       reference: fiftyThirtyTwenty(income),
     },
-    cards: { billed, committed },
+    cards: {
+      /** Every card, even without purchases in the period (the chart needs them all). */
+      billed: sourceList
+        .filter((s) => s.kind === "card")
+        .map((s) => ({
+          cardId: s.id,
+          name: s.name,
+          color: s.color,
+          totalCents: sources.rows.find((r) => r.id === s.id)?.totalCents ?? 0n,
+        })),
+      committed,
+    },
     goals: goalRows,
     incomeSources,
     insights,

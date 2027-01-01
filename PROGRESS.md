@@ -153,6 +153,13 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - O relatório do mês era calculado mais de uma vez no Início (chave de cache por objeto); o sino de notificações não segura mais a página.
 - Testes: 287 unitários/componentes, 150 de integração e 62 E2E (offline com o app aberto, abrindo sem internet, resposta perdida, sair com lançamentos por enviar e outra pessoa no mesmo aparelho).
 
+### Relatório: gastos por conta e cartão (2027-01-01)
+
+- Nova seção nos Relatórios: divisão entre cartão de crédito e contas; cada conta e cartão com total, participação, variação e tendência de 6 meses. Ao tocar, mostra as categorias, os 3 maiores gastos, número de lançamentos e valor médio, quanto é parcela (ou ainda não foi pago) e, nas contas, as entradas e saídas (receitas, transferências, faturas pagas).
+- O PDF traz a mesma tabela, com as 4 principais categorias de cada um. O CSV já tinha a coluna "Conta ou cartão".
+- Dois insights novos (no máximo um por relatório): cartão de crédito com fatia bem maior que no período anterior, ou uma conta/cartão com metade ou mais dos gastos.
+- A seção "Cartões" virou "Parcelas dos próximos meses": o total por cartão agora está na seção nova.
+
 ## Decisões
 
 | Data       | Decisão                                                                                                                                                                                                                                           | Motivo                                                                                                                                                                                                                                            |
@@ -271,6 +278,8 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 | 2026-12-22 | Envio por Route Handler (`/api/lancamentos`), não Server Action | O endereço não muda a cada deploy, o service worker consegue chamar e a sessão vencida responde 401 em vez de redirecionar. |
 | 2026-12-22 | `staleTimes` de 30 s e carregamento da página ao apontar/tocar no menu; atualização ao voltar ao app depois de 1 min | Trocar de tela fica quase instantâneo; toda alteração feita no app limpa esse cache, e o que muda em outro aparelho aparece em segundos. |
 | 2026-12-22 | `joins` experimental do Better Auth **não** foi ligado | Pouparia 1 ida ao banco por página (1 a 2 ms em produção) em troca de um recurso experimental na autenticação. |
+| 2027-01-01 | Gastos por conta e cartão seguem a `reportDate`, e o cartão leva à fatura do mês (não à lista de transações) | A lista filtra pela data da compra, então mostraria outras compras; a fatura é exatamente o que soma o total do relatório. |
+| 2027-01-01 | Transferências e pagamentos de fatura aparecem à parte ("Entradas e saídas da conta"), nunca como gasto | Somá-los contaria a mesma compra duas vezes: no cartão e no pagamento. |
 
 ## Pendências
 

@@ -97,6 +97,7 @@ Rotas da interface em português (`/inicio`, `/transacoes`...).
 ## Início e relatórios (Fase 7 em diante)
 
 - Período dos relatórios: `lib/report-period.ts` (parse/serialize da URL, `periodBounds`, `previousPeriod`). Relatório inteiro em `getReport(userId, period, today)` (`server/reports/report.ts`, `cache` por requisição); insights são funções puras em `server/insights/`.
+- Gastos por conta e cartão: `server/reports/sources.ts` (consultas + `buildSources` puro), exibidos em `components/reports/sources-section.tsx` e no PDF. Transferências e pagamentos de fatura nunca entram como gasto: aparecem só em `movement`. Peças comuns das seções do relatório em `components/reports/parts.tsx`.
 - Início: seções assíncronas em `components/dashboard/sections.tsx`, cada uma no seu `Suspense`. Próximas contas: `getUpcomingBills` (`server/data/dashboard.ts`).
 - Gráficos: importe de `components/charts/lazy` (Recharts sob demanda). Séries de receita/despesa usam `var(--chart-income)`/`var(--chart-expense)`; categoria usa `var(--cat-N)`. Valide cores novas com o script do guia de dataviz.
 - Usuário demo: `pnpm db:seed` (`server/services/demo-user.ts`). Para olhar as telas sem tocar no Neon: semeie o banco E2E e use a configuração `meu-saldo-preview` do `.claude/launch.json` (build de produção na porta 3102).

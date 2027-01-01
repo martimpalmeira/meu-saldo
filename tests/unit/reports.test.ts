@@ -105,7 +105,10 @@ const base = (over: Partial<InsightInput> = {}): InsightInput => ({
   weekdayTotals: [0n, 0n, 0n, 0n, 0n, 0n, 0n],
   daysCovered: 30,
   overBudget: [],
-  link: ({ categoryId }) => `/transacoes?categoria=${categoryId ?? ""}`,
+  sources: [],
+  cardShare: { current: 0, previous: null },
+  link: ({ categoryId, accountId }) =>
+    accountId ? `/transacoes?conta=${accountId}` : `/transacoes?categoria=${categoryId ?? ""}`,
   ...over,
 })
 
@@ -213,6 +216,53 @@ describe("insights (spec 8.3)", () => {
     )
     expect(list.filter((i) => i.id.startsWith("budget:"))).toHaveLength(2)
     expect(list.some((i) => i.kind !== "attention")).toBe(true)
+  })
+
+  it("credit cards taking a bigger slice of the spending", () => {
+    const sources = [
+      { id: "c", kind: "card" as const, name: "Roxinho", totalCents: 280000n },
+      { id: "a", kind: "account" as const, name: "Banco", totalCents: 170000n },
+    ]
+    const find = (over: Partial<InsightInput>) =>
+      buildInsights(base({ sources, ...over })).find(
+        (i) => i.id === "card-share" || i.id.startsWith("source:"),
+      )
+    expect(find({ cardShare: { current: 62.2, previous: 48.9 } })).toMatchObject({
+      id: "card-share",
+      kind: "attention",
+      text: "O cartão de crédito ficou com 62% dos seus gastos este mês, acima dos 48% do mês passado.",
+      valueCents: 280000n,
+    })
+    // Small change, or nothing to compare with: says where most of the money went instead.
+    for (const previous of [55, 0, null]) {
+      expect(find({ cardShare: { current: 62.2, previous } })).toMatchObject({
+        id: "source:c",
+        kind: "tip",
+        text: "62% dos seus gastos este mês saíram de Roxinho.",
+        href: "/cartoes/c",
+      })
+    }
+    const account = [
+      { ...sources[0]!, totalCents: 100000n },
+      { ...sources[1]!, totalCents: 350000n },
+    ]
+    expect(find({ sources: account })!.href).toBe("/transacoes?conta=a")
+  })
+
+  it("says nothing about accounts when there is only one, none stands out or little was spent", () => {
+    const even = ["a", "b", "c"].map((id) => ({
+      id,
+      kind: "account" as const,
+      name: id,
+      totalCents: 150000n,
+    }))
+    const ids = (over: Partial<InsightInput>) => buildInsights(base(over)).map((i) => i.id)
+    const isSource = (id: string) => id === "card-share" || id.startsWith("source:")
+    expect(ids({ sources: even }).some(isSource)).toBe(false)
+    expect(ids({ sources: [{ ...even[0]!, totalCents: 450000n }] }).some(isSource)).toBe(false)
+    expect(
+      ids({ expenseCents: 9000n, cardShare: { current: 90, previous: 10 } }).some(isSource),
+    ).toBe(false)
   })
 
   it("rounds 'cerca de' amounts to R$ 10", () => {

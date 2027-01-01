@@ -57,9 +57,9 @@ test("create a budget, go past 80% and get exactly one alert", async ({ page }, 
   await expect(page.getByRole("link", { name: "Notificações: 1 não lida" })).toBeVisible()
 
   await page.goto("/orcamentos")
-  await expect(page.getByText("86%")).toBeVisible()
-  await expect(page.getByText(nbsp("R$ 430,00")).first()).toBeVisible()
-  await expect(page.getByText(/Pode gastar R\$/)).toBeVisible()
+  await expect(page.getByText("86%").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText(nbsp("R$ 430,00")).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText(/Pode gastar R\$/).filter({ visible: true })).toBeVisible()
   await shot(page, `${tag}-budgets`)
 
   await page.getByRole("link", { name: "Notificações: 1 não lida" }).click()

@@ -51,8 +51,16 @@ export type InsightInput = {
   weekdayTotals: bigint[]
   daysCovered: number
   overBudget: { categoryId: string; name: string; budgetCents: bigint; spentCents: bigint }[]
+  /** Spending by account and card. */
+  sources: { id: string; kind: "account" | "card"; name: string; totalCents: bigint }[]
+  /** Percent of the spending made on credit cards (previous: null when nothing was spent). */
+  cardShare: { current: number; previous: number | null }
   /** Builds the link to the filtered transactions list. */
-  link: (filters: { categoryId?: string; type?: "despesa" | "receita" }) => string
+  link: (filters: {
+    categoryId?: string
+    accountId?: string
+    type?: "despesa" | "receita"
+  }) => string
 }
 
 const WEEKDAYS = [
@@ -246,6 +254,48 @@ function budgets(input: InsightInput): Insight[] {
     }))
 }
 
+/** At most one: credit cards taking a bigger slice, or one account/card with most of it. */
+function paymentSources(input: InsightInput): Insight[] {
+  // Small totals swing too much to mean anything.
+  if (input.expenseCents < 10000n) return []
+  const { current, previous } = input.cardShare
+  if (previous !== null && previous > 0 && current >= 40 && current - previous >= 10) {
+    return [
+      {
+        id: "card-share",
+        kind: "attention",
+        text: `O cartão de crédito ficou com ${Math.floor(current)}% dos seus gastos ${input.noun.this}, acima dos ${Math.floor(previous)}% ${input.noun.previous}.`,
+        valueCents: input.sources
+          .filter((s) => s.kind === "card")
+          .reduce((a, s) => a + s.totalCents, 0n),
+        href: "/cartoes",
+        score: 42,
+      },
+    ]
+  }
+  const used = input.sources.filter((s) => s.totalCents > 0n)
+  const top = used.reduce<(typeof used)[number] | null>(
+    (best, s) => (best && best.totalCents >= s.totalCents ? best : s),
+    null,
+  )
+  if (!top || used.length < 2) return []
+  const topShare = pct(top.totalCents, input.expenseCents)
+  if (topShare < 50) return []
+  return [
+    {
+      id: `source:${top.id}`,
+      kind: "tip",
+      text: `${topShare}% dos seus gastos ${input.noun.this} saíram de ${top.name}.`,
+      valueCents: top.totalCents,
+      href:
+        top.kind === "card"
+          ? `/cartoes/${top.id}`
+          : input.link({ accountId: top.id, type: "despesa" }),
+      score: 27,
+    },
+  ]
+}
+
 /** 3 to 6 insights, most relevant first (fewer only when there is not enough to say). */
 export function buildInsights(input: InsightInput, max = 6): Insight[] {
   const all = [
@@ -255,6 +305,7 @@ export function buildInsights(input: InsightInput, max = 6): Insight[] {
     ...installments(input),
     ...subscriptions(input),
     ...reductionTip(input),
+    ...paymentSources(input),
     ...weekday(input),
   ]
   // Keep at most two trend insights so one busy month does not crowd out the rest.

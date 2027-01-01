@@ -314,6 +314,9 @@ function Insights({ insights }: { insights: Insight[] }) {
   )
 }
 
+/** Keeps a category and its amount on the same line. */
+const NBSP = "\u00a0"
+
 const OTHER_COLOR = "#A3ACA7"
 
 function Categories({ report }: { report: Report }) {
@@ -412,6 +415,62 @@ function Categories({ report }: { report: Report }) {
         ))}
       </Section>
     </>
+  )
+}
+
+/** Spending by account and card, each with what it was mostly spent on. */
+function Sources({ report }: { report: Report }) {
+  const { rows, split } = report.sources
+  const spent = rows.filter((r) => r.totalCents > 0n)
+  if (spent.length === 0) return null
+  const lead = spent.some((r) => r.kind === "card")
+    ? "De onde saiu o dinheiro. Compras no cartão entram no mês em que a fatura vence."
+    : "De onde saiu o dinheiro."
+  return (
+    <Section title="Gastos por conta e cartão" lead={lead} keepTogether={false}>
+      {split.cards > 0n && split.accounts > 0n ? (
+        <Text style={{ marginBottom: 8 }}>
+          No cartão de crédito:{" "}
+          <Text style={{ fontWeight: 700 }}>
+            {formatCents(split.cards)} ({pct(split.cardShare)})
+          </Text>
+          {"  ·  "}Direto das contas:{" "}
+          <Text style={{ fontWeight: 700 }}>
+            {formatCents(split.accounts)} ({pct(100 - split.cardShare)})
+          </Text>
+        </Text>
+      ) : null}
+      <View style={s.row}>
+        <Text style={[s.th, { flex: 1 }]}>Conta ou cartão</Text>
+        <Text style={[s.th, s.num, { width: 90 }]}>Gasto</Text>
+        <Text style={[s.th, s.num, { width: 50 }]}>%</Text>
+        <Text style={[s.th, s.num, { width: 90 }]}>vs anterior</Text>
+      </View>
+      {spent.map((r) => (
+        <View key={r.id} style={[s.row, s.td]} wrap={false}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text>
+              <Text style={{ fontWeight: 600 }}>{r.name}</Text>
+              {r.kindLabel === r.name ? null : (
+                <Text style={{ color: PDF.muted }}> · {r.kindLabel}</Text>
+              )}
+            </Text>
+            <Text style={{ fontSize: 7.5, color: PDF.muted, marginTop: 2, lineHeight: 1.4 }}>
+              {r.categories
+                .slice(0, 4)
+                .map((c) => `${c.name} ${formatCents(c.totalCents)}`.replace(/ /g, NBSP))
+                .join("  ·  ")}
+              {r.categories.length > 4 ? "  ·  e outras" : ""}
+            </Text>
+          </View>
+          <Text style={[s.num, { width: 90, fontWeight: 600 }]}>{formatCents(r.totalCents)}</Text>
+          <Text style={[s.num, { width: 50, color: PDF.muted }]}>{pct(r.share, 1)}</Text>
+          <Text style={[s.num, { width: 90 }]}>
+            <ChangeText value={r.change} goodWhenUp={false} />
+          </Text>
+        </View>
+      ))}
+    </Section>
   )
 }
 
@@ -535,6 +594,7 @@ export function ReportDocument({ report, meta }: { report: Report; meta: ReportP
             <Insights insights={report.insights} />
             <Evolution report={report} />
             <Categories report={report} />
+            <Sources report={report} />
             <Budgets report={report} />
             <TopExpenses report={report} />
           </>

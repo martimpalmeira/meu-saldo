@@ -16,7 +16,7 @@ Gestão financeira pessoal, simples e em português: registre gastos em segundos
 - **Contas e cartões:** saldos por conta, faturas calculadas pelo dia de fechamento, compras parceladas e pagamento de fatura.
 - **Recorrências:** salário, aluguel e assinaturas lançados sozinhos todo mês.
 - **Orçamentos e metas:** quanto ainda dá para gastar por dia, alertas em 80% e 100%, regra 50/30/20 e metas com plano mensal.
-- **Início e relatórios:** resumo do mês, próximas contas, gráficos, comparação com períodos anteriores e dicas automáticas. Download em PDF e CSV (Excel em português).
+- **Início e relatórios:** resumo do mês, próximas contas, gráficos, gastos por conta e cartão, comparação com períodos anteriores e dicas automáticas. Download em PDF e CSV (Excel em português).
 - **Segurança e privacidade:** confirmação de e-mail, login com Google, verificação em duas etapas, histórico de acessos, exportação de todos os dados e exclusão da conta (LGPD).
 - **App no celular:** instalável (PWA), com tema claro e escuro, acessível (WCAG 2.2 AA) e com página própria para quando falta internet.
 

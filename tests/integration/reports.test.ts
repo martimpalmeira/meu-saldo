@@ -8,7 +8,7 @@ import {
   monthOf,
   todayInTimeZone,
 } from "@/lib/dates"
-import { periodBounds, type ReportPeriod } from "@/lib/report-period"
+import { periodBounds, previousPeriod, type ReportPeriod } from "@/lib/report-period"
 import { db } from "@/server/db"
 import { category, transaction } from "@/server/db/schema"
 import { getReport } from "@/server/reports/report"
@@ -122,6 +122,51 @@ describe("reports with the demo user (spec 8)", () => {
       expect(card.totalCents).toBe(sum(exp.filter((r) => r.creditCardId === card.cardId)))
     }
 
+    // Spending by account and card: every expense belongs to exactly one of them.
+    const prevBounds = periodBounds(previousPeriod(period))
+    const prevExp = expenses(prevBounds.from, prevBounds.to)
+    const sourceOf = (r: (typeof rows)[number]) => r.creditCardId ?? r.accountId
+    const { rows: sources, split } = report.sources
+    expect(sources.reduce((a, x) => a + x.totalCents, 0n)).toBe(sum(exp))
+    expect(split.cards).toBe(sum(exp.filter((r) => r.creditCardId)))
+    expect(split.accounts).toBe(sum(exp.filter((r) => r.accountId)))
+    for (const source of sources) {
+      const own = exp.filter((r) => sourceOf(r) === source.id)
+      expect(source.totalCents).toBe(sum(own))
+      expect(source.count).toBe(own.length)
+      expect(source.previousCents).toBe(sum(prevExp.filter((r) => sourceOf(r) === source.id)))
+      expect(source.pendingCents).toBe(sum(own.filter((r) => r.status === "pending")))
+      expect(source.installmentsCents).toBe(sum(own.filter((r) => r.installmentGroupId)))
+      for (const c of source.categories) {
+        expect(c.totalCents).toBe(
+          sum(own.filter((r) => (parentOf.get(r.categoryId!) ?? r.categoryId) === c.id)),
+        )
+      }
+      expect(source.categories.reduce((a, c) => a + c.totalCents, 0n)).toBe(source.totalCents)
+      expect(source.topExpenses.map((t) => t.amountCents)).toEqual(
+        own
+          .map((r) => r.amountCents)
+          .sort((a, b) => (b > a ? 1 : b < a ? -1 : 0))
+          .slice(0, 3),
+      )
+      if (source.kind === "card") {
+        expect(source.movement).toBeNull()
+        continue
+      }
+      // The movement of an account matches its rows, whatever their kind.
+      const all = inRange(from, to).filter((r) => r.accountId === source.id)
+      const cardGroups = new Set(
+        rows.filter((r) => r.type === "transfer" && r.creditCardId).map((r) => r.transferGroupId),
+      )
+      const m = source.movement!
+      expect(m.income).toBe(sum(all.filter((r) => r.type === "income")))
+      expect(m.invoicePayments).toBe(sum(all.filter((r) => cardGroups.has(r.transferGroupId))))
+      expect(m.net).toBe(
+        sum(all.filter((r) => r.direction === "in")) -
+          sum(all.filter((r) => r.direction === "out")),
+      )
+    }
+
     // Top 10 expenses, biggest first, all in the period.
     expect(report.topExpenses.length).toBe(Math.min(10, exp.length))
     const biggest = [...exp].sort((a, b) => (b.amountCents > a.amountCents ? 1 : -1))[0]
@@ -169,6 +214,29 @@ describe("reports with the demo user (spec 8)", () => {
     )
   })
 
+  it("accounts and cards: 6-month trend, savings account without spending, invoice payments", async () => {
+    const last = addMonths(month, -1)
+    const report = await getReport(userId, { kind: "month", month: last }, today)
+    const names = report.sources.rows.map((r) => r.name)
+    expect(names).toEqual(expect.arrayContaining(["Roxinho", "Laranjinha", "Conta corrente"]))
+    for (const source of report.sources.rows) {
+      const expected = Array.from({ length: 6 }, (_, i) => {
+        const b = monthBounds(addMonths(last, i - 5))
+        return sum(
+          expenses(b.start, b.end).filter((r) => (r.creditCardId ?? r.accountId) === source.id),
+        )
+      })
+      expect(source.sparkline).toEqual(expected)
+    }
+    // Saving money is a transfer: it shows as movement, never as spending.
+    const savings = report.sources.rows.find((r) => r.name === "Poupança")!
+    expect(savings.totalCents).toBe(0n)
+    expect(savings.movement).toMatchObject({ transfersIn: 50000n, invoicePayments: 0n })
+    const checking = report.sources.rows.find((r) => r.name === "Conta corrente")!
+    expect(checking.movement!.transfersOut).toBe(50000n)
+    expect(checking.movement!.invoicePayments).toBeGreaterThan(0n)
+  })
+
   it("committed installments are the future installment rows, month by month", async () => {
     const report = await getReport(userId, { kind: "month", month }, today)
     for (const c of report.cards.committed) {
@@ -208,6 +276,7 @@ describe("reports with the demo user (spec 8)", () => {
     expect(report.topExpenses).toEqual([])
     expect(report.goals).toEqual([])
     expect(report.cards.billed).toEqual([])
+    expect(report.sources.rows).toEqual([])
   })
 })
 
