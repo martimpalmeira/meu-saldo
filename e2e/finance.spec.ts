@@ -73,7 +73,9 @@ test.describe("onboarding, accounts and categories", () => {
   test("creates, edits, archives and deletes accounts", async ({ page }) => {
     await signUpVerified(page, "contas")
     await page.goto("/contas")
-    await expect(page.getByText("Você ainda não tem contas")).toBeVisible()
+    await expect(
+      page.getByText("Você ainda não tem contas").filter({ visible: true }),
+    ).toBeVisible()
 
     await page.getByRole("button", { name: "Nova conta" }).click()
     const dialog = page.getByRole("dialog")
@@ -82,7 +84,9 @@ test.describe("onboarding, accounts and categories", () => {
     await dialog.getByLabel("Saldo atual").pressSequentially("5000")
     await dialog.getByRole("button", { name: "Criar conta" }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText("Carteira", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText("Carteira", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
 
     await page.getByRole("button", { name: "Nova conta" }).click()
     await dialog.getByLabel("Nome").fill("Cheque especial")
@@ -97,11 +101,11 @@ test.describe("onboarding, accounts and categories", () => {
     await page.getByRole("menuitem", { name: "Editar" }).click()
     await dialog.getByLabel("Nome").fill("Carteira de casa")
     await dialog.getByRole("button", { name: "Salvar" }).click()
-    await expect(page.getByText("Carteira de casa")).toBeVisible()
+    await expect(page.getByText("Carteira de casa").filter({ visible: true })).toBeVisible()
 
     await page.getByRole("button", { name: "Ações da conta Cheque especial" }).click()
     await page.getByRole("menuitem", { name: "Arquivar" }).click()
-    await expect(page.getByText("Contas arquivadas (1)")).toBeVisible()
+    await expect(page.getByText("Contas arquivadas (1)").filter({ visible: true })).toBeVisible()
     await expect(page.getByText("Saldo total").locator("..")).toContainText(nbsp("R$ 50,00"))
 
     await page.getByRole("button", { name: "Ações da conta Carteira de casa" }).click()
@@ -122,7 +126,7 @@ test.describe("onboarding, accounts and categories", () => {
     await dialog.getByLabel("Nome").fill("Bebê")
     await dialog.getByRole("button", { name: "Criar categoria" }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText("Bebê", { exact: true })).toBeVisible()
+    await expect(page.getByText("Bebê", { exact: true }).filter({ visible: true })).toBeVisible()
 
     // Subcategory
     await page.getByRole("button", { name: "Ações da categoria Bebê" }).click()
@@ -130,7 +134,7 @@ test.describe("onboarding, accounts and categories", () => {
     await expect(dialog).toContainText("Nova subcategoria em Bebê")
     await dialog.getByLabel("Nome").fill("Fraldas")
     await dialog.getByRole("button", { name: "Criar categoria" }).click()
-    await expect(page.getByText("Fraldas", { exact: true })).toBeVisible()
+    await expect(page.getByText("Fraldas", { exact: true }).filter({ visible: true })).toBeVisible()
 
     // Duplicate names are refused with a friendly message
     await page.getByRole("button", { name: "Nova categoria" }).click()
@@ -148,7 +152,7 @@ test.describe("onboarding, accounts and categories", () => {
     await confirm.getByRole("button", { name: "Mesclar" }).click()
     await expect(confirm).toBeHidden()
     await expect(page.getByText("Bebê", { exact: true })).toBeHidden()
-    await expect(page.getByText("Fraldas", { exact: true })).toBeVisible()
+    await expect(page.getByText("Fraldas", { exact: true }).filter({ visible: true })).toBeVisible()
 
     // Archive and restore an income category
     await page.getByRole("tab", { name: "Receitas" }).click()

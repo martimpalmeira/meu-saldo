@@ -80,10 +80,14 @@ test("records without internet, app open or just opened, and sends once when it 
 
   // 1. The connection drops with the app open.
   await context.setOffline(true)
-  await expect(page.getByText("Você está sem internet. Pode lançar normalmente")).toBeVisible()
+  await expect(
+    page.getByText("Você está sem internet. Pode lançar normalmente").filter({ visible: true }),
+  ).toBeVisible()
   await record(page, "1550", "Pão na feira")
-  await expect(page.getByText("Guardado no aparelho.")).toBeVisible()
-  await expect(page.getByText(/1 lançamento aguardando a conexão voltar/)).toBeVisible()
+  await expect(page.getByText("Guardado no aparelho.").filter({ visible: true })).toBeVisible()
+  await expect(
+    page.getByText(/1 lançamento aguardando a conexão voltar/).filter({ visible: true }),
+  ).toBeVisible()
   await page.getByRole("button", { name: "Ver", exact: true }).click()
   const list = page.getByRole("dialog", { name: "Aguardando internet" })
   await expect(list.getByText("Pão na feira")).toBeVisible()
@@ -94,9 +98,9 @@ test("records without internet, app open or just opened, and sends once when it 
   // 2. The app is opened without internet.
   await page.goto("/transacoes").catch(() => undefined)
   await expect(page.getByRole("heading", { name: "Você está sem internet" })).toBeVisible()
-  await expect(page.getByText("Pão na feira")).toBeVisible()
+  await expect(page.getByText("Pão na feira").filter({ visible: true })).toBeVisible()
   await record(page, "700", "Água de coco")
-  await expect(page.getByText("Água de coco")).toBeVisible()
+  await expect(page.getByText("Água de coco").filter({ visible: true })).toBeVisible()
   await record(page, "9900", "Engano")
   await page.getByRole("button", { name: "Excluir Engano" }).click()
   await expect(page.getByText("Engano")).toBeHidden()

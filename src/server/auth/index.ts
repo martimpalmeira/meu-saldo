@@ -21,6 +21,15 @@ import { AUTH_RATE_LIMITS, PASSWORD_MAX, PASSWORD_MIN } from "./config"
 const googleEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 const baseURL = appUrl()
 
+/** Links sent by a sign-in attempt have no destination ("/"): they end on the confirmed page. */
+function withConfirmedPage(url: string) {
+  const link = new URL(url)
+  if (link.searchParams.get("callbackURL") === "/") {
+    link.searchParams.set("callbackURL", "/verificar-email/confirmado")
+  }
+  return link.toString()
+}
+
 export const auth = betterAuth({
   appName: "Meu Saldo",
   baseURL,
@@ -97,7 +106,11 @@ export const auth = betterAuth({
               template: "confirmNewEmail",
               data: { name: user.name, url },
             })
-          : sendEmail({ to: user.email, template: "verifyEmail", data: { name: user.name, url } }),
+          : sendEmail({
+              to: user.email,
+              template: "verifyEmail",
+              data: { name: user.name, url: withConfirmedPage(url) },
+            }),
         "verify-email",
       )
     },

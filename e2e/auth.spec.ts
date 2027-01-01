@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto"
 import type { Page } from "@playwright/test"
 import { expect, test } from "./support/fixtures"
-import { PASSWORD, uniqueEmail, waitForMail } from "./support/auth"
+import { PASSWORD, signUpVerified, uniqueEmail, waitForMail } from "./support/auth"
 
 function base32(input: string) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -43,7 +43,7 @@ test.describe("authentication", () => {
     await page.getByLabel("Como podemos te chamar?").fill("Marina Teste")
     await page.getByLabel("E-mail").fill(email)
     await page.getByLabel("Crie uma senha").fill(PASSWORD)
-    await expect(page.getByText("Força da senha")).toBeVisible()
+    await expect(page.getByText("Força da senha").filter({ visible: true })).toBeVisible()
     await page.getByRole("button", { name: "Criar conta grátis" }).click()
     await expect(page).toHaveURL(/\/verificar-email$/)
     await expect(page.getByRole("heading", { name: "Confira seu e-mail" })).toBeVisible()
@@ -79,7 +79,7 @@ test.describe("authentication", () => {
       dialog.getByRole("list", { name: "Códigos de backup" }).getByRole("listitem"),
     ).toHaveCount(10)
     await dialog.getByRole("button", { name: "Já guardei os códigos" }).click()
-    await expect(page.getByText("Ativa", { exact: true })).toBeVisible()
+    await expect(page.getByText("Ativa", { exact: true }).filter({ visible: true })).toBeVisible()
 
     // Sign out
     await openUserMenu(page)
@@ -98,7 +98,32 @@ test.describe("authentication", () => {
 
     // The security history shows what happened.
     await page.goto("/configuracoes/seguranca")
-    await expect(page.getByText("Verificação em duas etapas ativada")).toBeVisible()
+    await expect(
+      page.getByText("Verificação em duas etapas ativada").filter({ visible: true }),
+    ).toBeVisible()
+  })
+
+  test("password sign-in goes straight to the home page or to the page asked for", async ({
+    page,
+  }) => {
+    const email = await signUpVerified(page, "destino")
+    for (const [from, to] of [
+      ["/entrar", /\/inicio$/],
+      ["/relatorios", /\/relatorios$/],
+    ] as const) {
+      await page.context().clearCookies()
+      const visited: string[] = []
+      page.on("framenavigated", (frame) => visited.push(frame.url()))
+      await page.goto(from)
+      await page.getByLabel("E-mail").fill(email)
+      await page.getByLabel("Senha", { exact: true }).fill(PASSWORD)
+      await page.getByRole("button", { name: "Entrar", exact: true }).click()
+      await expect(page).toHaveURL(to)
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await page.waitForLoadState("networkidle")
+      await expect(page).toHaveURL(to)
+      expect(visited.filter((url) => url.includes("/verificar-email"))).toEqual([])
+    }
   })
 
   test("wrong password shows a friendly error and excessive attempts are blocked", async ({
@@ -134,7 +159,7 @@ test.describe("authentication", () => {
     await page.goto("/esqueci-senha")
     await page.getByLabel("E-mail da sua conta").fill(email)
     await page.getByRole("button", { name: "Enviar link" }).click()
-    await expect(page.getByText("Confira seu e-mail")).toBeVisible()
+    await expect(page.getByText("Confira seu e-mail").filter({ visible: true })).toBeVisible()
 
     const mail = await waitForMail(email, "resetPassword")
     await page.goto(mail.action!.url)
@@ -143,6 +168,8 @@ test.describe("authentication", () => {
     await page.getByLabel("Nova senha", { exact: true }).fill(newPassword)
     await page.getByLabel("Repita a nova senha").fill(newPassword)
     await page.getByRole("button", { name: "Salvar nova senha" }).click()
-    await expect(page.getByText("Pronto! Sua senha foi alterada")).toBeVisible()
+    await expect(
+      page.getByText("Pronto! Sua senha foi alterada").filter({ visible: true }),
+    ).toBeVisible()
   })
 })

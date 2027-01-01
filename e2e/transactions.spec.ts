@@ -50,7 +50,7 @@ test.describe("transactions", () => {
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click()
 
     await expect(dialog).toBeHidden()
-    await expect(page.getByText("Despesa registrada!")).toBeVisible()
+    await expect(page.getByText("Despesa registrada!").filter({ visible: true })).toBeVisible()
     const summary = page.getByRole("region", { name: "Resumo do mês" })
     await expect(summary).toContainText(nbsp("R$ 980,10")) // 1.000,00 − 19,90
     await expect(summary).toContainText(nbsp("R$ 19,90")) // despesas do mês
@@ -70,7 +70,7 @@ test.describe("transactions", () => {
     await signUpVerified(page, "filtros")
     await createAccount(page, "Banco", "50000")
     await page.goto("/transacoes")
-    await expect(page.getByText(/Nenhum lançamento em/)).toBeVisible()
+    await expect(page.getByText(/Nenhum lançamento em/).filter({ visible: true })).toBeVisible()
 
     await addExpense(page, "1250", "Alimentação", "Café da manhã")
     await addExpense(page, "8000", "Transporte", "Combustível")
@@ -113,7 +113,9 @@ test.describe("transactions", () => {
       .filter({ hasText: "Lançamento excluído." })
       .getByRole("button", { name: "Desfazer" })
       .click()
-    await expect(page.getByText("Pronto, voltou para a lista.")).toBeVisible()
+    await expect(
+      page.getByText("Pronto, voltou para a lista.").filter({ visible: true }),
+    ).toBeVisible()
     await expect(page.getByRole("button", { name: "Editar Café da manhã" })).toBeVisible()
   })
 
@@ -139,6 +141,8 @@ test.describe("transactions", () => {
     const summary = page.getByRole("region", { name: "Resumo do mês" })
     await expect(summary).toContainText(nbsp("R$ 1.000,00")) // total unchanged
     await page.goto("/transacoes?tipo=despesa")
-    await expect(page.getByText("Nada encontrado com esses filtros")).toBeVisible()
+    await expect(
+      page.getByText("Nada encontrado com esses filtros").filter({ visible: true }),
+    ).toBeVisible()
   })
 })

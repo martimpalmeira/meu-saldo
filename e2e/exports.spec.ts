@@ -108,5 +108,5 @@ test("LGPD: download all my data, then delete the account (spec 7.12)", async ({
   await page.getByLabel("E-mail").fill(email)
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: "Entrar", exact: true }).click()
-  await expect(page.getByText(/E-mail ou senha incorretos/)).toBeVisible()
+  await expect(page.getByText(/E-mail ou senha incorretos/).filter({ visible: true })).toBeVisible()
 })

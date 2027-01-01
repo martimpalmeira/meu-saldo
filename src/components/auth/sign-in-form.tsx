@@ -35,9 +35,8 @@ export function SignInForm({ next, googleEnabled }: { next: string; googleEnable
     const { data, error } = await authClient.signIn.email({
       email: parsed.email,
       password: parsed.password,
+      // No callbackURL: the client would leave for it right after signing in, ignoring `next`.
       rememberMe: true,
-      // Used by the verification e-mail re-sent when the address is not confirmed yet.
-      callbackURL: "/verificar-email/confirmado",
     })
     if (error) {
       if (error.status === 403) {

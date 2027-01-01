@@ -37,14 +37,14 @@ test("create a budget, go past 80% and get exactly one alert", async ({ page }, 
   await expect(accountDialog).toBeHidden()
 
   await page.goto("/orcamentos")
-  await expect(page.getByText("Nenhum orçamento neste mês")).toBeVisible()
+  await expect(page.getByText("Nenhum orçamento neste mês").filter({ visible: true })).toBeVisible()
   await page.getByRole("button", { name: "Definir orçamento de Alimentação" }).click()
   const dialog = page.getByRole("dialog", { name: "Orçamento de Alimentação" })
   await expect(dialog.getByLabel("Quanto quer gastar no mês?")).toBeFocused()
   await page.keyboard.type("50000")
   await dialog.getByRole("button", { name: "Salvar" }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText("Orçamento salvo.")).toBeVisible()
+  await expect(page.getByText("Orçamento salvo.").filter({ visible: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Editar orçamento de Alimentação" })).toBeVisible()
 
   await addExpense(page, "30000", "Mercado")
@@ -76,14 +76,14 @@ test("goal: save until it is achieved, withdraw and see the history", async ({ p
   const tag = info.project.name
   await signUpVerified(page, "meta")
   await page.goto("/metas")
-  await expect(page.getByText("Nenhuma meta ainda")).toBeVisible()
+  await expect(page.getByText("Nenhuma meta ainda").filter({ visible: true })).toBeVisible()
   await page.getByRole("button", { name: "Nova meta" }).click()
   let dialog = page.getByRole("dialog", { name: "Nova meta" })
   await dialog.getByLabel("Nome da meta").fill("Viagem")
   await dialog.getByLabel("Quanto quer juntar?").pressSequentially("100000")
   await dialog.getByRole("button", { name: "Criar meta" }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText("Meta criada!")).toBeVisible()
+  await expect(page.getByText("Meta criada!").filter({ visible: true })).toBeVisible()
   await expect(page.getByRole("img", { name: "0% da meta Viagem" })).toBeVisible()
 
   await page.getByRole("button", { name: "Guardar", exact: true }).click()
@@ -98,15 +98,17 @@ test("goal: save until it is achieved, withdraw and see the history", async ({ p
   dialog = page.getByRole("dialog", { name: "Guardar na meta" })
   await page.keyboard.type("60000")
   await dialog.getByRole("button", { name: "Guardar" }).click()
-  await expect(page.getByText("Parabéns! Você concluiu a meta “Viagem”.")).toBeVisible()
-  await expect(page.getByText("Concluídas (1)")).toBeVisible()
+  await expect(
+    page.getByText("Parabéns! Você concluiu a meta “Viagem”.").filter({ visible: true }),
+  ).toBeVisible()
+  await expect(page.getByText("Concluídas (1)").filter({ visible: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Notificações: 1 não lida" })).toBeVisible()
 
   await page.getByRole("button", { name: "Retirar" }).click()
   dialog = page.getByRole("dialog", { name: "Retirar da meta" })
   await page.keyboard.type("10000")
   await dialog.getByRole("button", { name: "Retirar" }).click()
-  await expect(page.getByText("Retirada registrada.")).toBeVisible()
+  await expect(page.getByText("Retirada registrada.").filter({ visible: true })).toBeVisible()
   await expect(page.getByRole("img", { name: "90% da meta Viagem" })).toBeVisible()
 
   await page.getByRole("button", { name: "Ações da meta Viagem" }).click()

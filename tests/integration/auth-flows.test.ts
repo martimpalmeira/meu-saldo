@@ -41,15 +41,23 @@ describe("sign-up and e-mail verification", () => {
     })
     await waitForMail(email, "verifyEmail")
 
+    outbox.length = 0
     const before = await signIn(email)
     expect(before.res.status).toBe(403)
     expect(before.cookie).not.toMatch(/session_token/)
+    // The attempt sends the link again; it ends on the "confirmed" page.
+    const again = await waitForMail(email, "verifyEmail")
+    expect(new URL(String(again.data.url)).searchParams.get("callbackURL")).toBe(
+      "/verificar-email/confirmado",
+    )
 
     const { session: verified } = await createVerifiedUserFromExisting(email)
     expect(verified.user.emailVerified).toBe(true)
 
     const after = await signIn(email)
     expect(after.res.status).toBe(200)
+    // Nothing for the client to follow: the sign-in form decides where to go.
+    expect(after.body.redirect).toBe(false)
     const current = await auth.api.getSession({ headers: requestHeaders(after.cookie) })
     expect(current?.user.email).toBe(email)
     await expect

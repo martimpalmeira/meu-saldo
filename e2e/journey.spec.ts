@@ -57,7 +57,7 @@ test("first day: from the landing page to the first expense on the dashboard", a
     .filter({ hasText: /^Alimentação$/ })
     .click()
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click()
-  await expect(page.getByText("Despesa registrada!")).toBeVisible()
+  await expect(page.getByText("Despesa registrada!").filter({ visible: true })).toBeVisible()
 
   // Dashboard updated at once: balance, month expenses, latest transactions, by category.
   await expect(summary).toContainText(nbsp("R$ 2.454,10"))

@@ -158,6 +158,7 @@ Especificação: [`docs/PROMPT.md`](docs/PROMPT.md). Convenções: [`CLAUDE.md`]
 - Nova seção nos Relatórios: divisão entre cartão de crédito e contas; cada conta e cartão com total, participação, variação e tendência de 6 meses. Ao tocar, mostra as categorias, os 3 maiores gastos, número de lançamentos e valor médio, quanto é parcela (ou ainda não foi pago) e, nas contas, as entradas e saídas (receitas, transferências, faturas pagas).
 - O PDF traz a mesma tabela, com as 4 principais categorias de cada um. O CSV já tinha a coluna "Conta ou cartão".
 - Dois insights novos (no máximo um por relatório): cartão de crédito com fatia bem maior que no período anterior, ou uma conta/cartão com metade ou mais dos gastos.
+- **Correção:** entrar com e-mail e senha levava à tela "E-mail confirmado!" (o cliente do Better Auth segue o `callbackURL` do login). O formulário não o envia mais, e o servidor completa o link do e-mail de confirmação.
 - A seção "Cartões" virou "Parcelas dos próximos meses": o total por cartão agora está na seção nova.
 
 ## Decisões

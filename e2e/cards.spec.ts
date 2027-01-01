@@ -24,7 +24,7 @@ test("card purchase in installments, then paying the invoice", async ({ page }, 
 
   // New card
   await page.goto("/cartoes")
-  await expect(page.getByText("Nenhum cartão cadastrado")).toBeVisible()
+  await expect(page.getByText("Nenhum cartão cadastrado").filter({ visible: true })).toBeVisible()
   await page.getByRole("button", { name: "Novo cartão" }).first().click()
   dialog = page.getByRole("dialog", { name: "Novo cartão" })
   await dialog.getByLabel("Nome do cartão").fill("Roxinho")
@@ -72,8 +72,8 @@ test("card purchase in installments, then paying the invoice", async ({ page }, 
   await shot(page, `${tag}-3-pay`)
   await dialog.getByRole("button", { name: "Confirmar pagamento" }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText("Fatura paga!")).toBeVisible()
-  await expect(page.getByText("Paga", { exact: true })).toBeVisible()
+  await expect(page.getByText("Fatura paga!").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("Paga", { exact: true }).filter({ visible: true })).toBeVisible()
   await shot(page, `${tag}-4-paid`)
 
   // The account went down by the payment; the purchase itself did not touch it.

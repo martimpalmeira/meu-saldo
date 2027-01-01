@@ -45,11 +45,11 @@ test("weekly expense with Repetir: past ones created, edit the next ones, pause 
   await shot(page, `${tag}-recurrence-form`)
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText("Recorrência criada!")).toBeVisible()
+  await expect(page.getByText("Recorrência criada!").filter({ visible: true })).toBeVisible()
 
   // The rule, its monthly average (R$ 50 × 52 / 12) and the next 30 days.
   await expect(page.getByText("Feira").first()).toBeVisible()
-  await expect(page.getByText(nbsp("R$ 216,67"))).toBeVisible()
+  await expect(page.getByText(nbsp("R$ 216,67")).filter({ visible: true })).toBeVisible()
   const upcoming = page
     .getByText("Próximos 30 dias")
     .locator("xpath=ancestor::*[@data-slot='card'][1]")
@@ -73,20 +73,20 @@ test("weekly expense with Repetir: past ones created, edit the next ones, pause 
     .getByRole("alertdialog")
     .getByRole("button", { name: /^Esta e as próximas/ })
     .click()
-  await expect(page.getByText("Alterações salvas.")).toBeVisible()
+  await expect(page.getByText("Alterações salvas.").filter({ visible: true })).toBeVisible()
   await expect(rows.filter({ hasText: nbsp("R$ 60,00") })).toHaveCount(2)
   await expect(rows.filter({ hasText: nbsp("R$ 50,00") })).toHaveCount(1)
 
   // The rule took the new amount; pause and end it.
   await page.goto("/recorrentes")
-  await expect(page.getByText(nbsp("R$ 260,00"))).toBeVisible() // 60 × 52 / 12
+  await expect(page.getByText(nbsp("R$ 260,00")).filter({ visible: true })).toBeVisible() // 60 × 52 / 12
   await page.getByRole("button", { name: "Ações de Feira" }).click()
   await page.getByRole("menuitem", { name: "Pausar" }).click()
-  await expect(page.getByText("Pausada", { exact: true })).toBeVisible()
+  await expect(page.getByText("Pausada", { exact: true }).filter({ visible: true })).toBeVisible()
   await page.getByRole("button", { name: "Ações de Feira" }).click()
   await page.getByRole("menuitem", { name: "Encerrar" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Encerrar" }).click()
-  await expect(page.getByText("Recorrência encerrada.")).toBeVisible()
-  await expect(page.getByText("Encerradas (1)")).toBeVisible()
+  await expect(page.getByText("Recorrência encerrada.").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("Encerradas (1)").filter({ visible: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Nenhum lançamento recorrente" })).toBeVisible()
 })
